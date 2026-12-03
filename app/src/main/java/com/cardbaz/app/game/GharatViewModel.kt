@@ -107,17 +107,18 @@ class GharatViewModel(
         scheduleAi()
     }
 
-    /** Places two equal-rank hand cards onto the human's own collection. */
-    fun playPair(first: Card, second: Card) {
+    /** Places two to four equal-rank hand cards onto the human's own collection. */
+    fun playGroup(cards: List<Card>) {
         val current = _state.value
         if (current.game.phase != Phase.PLAYER_TURN) return
         if (current.game.turn != current.humanSeat) return
+        if (cards.size !in 2..4) return
+        if (cards.distinctBy { it.rank }.size != 1) return
         val hand = current.game.hands[current.humanSeat].orEmpty()
-        if (first !in hand || second !in hand) return
-        if (first == second || first.rank != second.rank) return
+        if (cards.distinct().size != cards.size || cards.any { it !in hand }) return
         val transition = GameEngine.reduce(
             current.game,
-            GharatCommand.PlacePair(current.humanSeat, first, second)
+            GharatCommand.PlaceGroup(current.humanSeat, cards)
         )
         _state.value = current.copy(
             game = transition.state,

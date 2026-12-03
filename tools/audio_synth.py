@@ -45,28 +45,51 @@ def add_into(target: list[float], offset: float, source: list[float]) -> None:
             target[position] += value
 
 
-def noise_burst(seconds: float, decay: float, seed: int, brightness: float = 1.0) -> list[float]:
+def resonant_flick(seconds: float, seed: int, freq: float, decay: float, gain: float = 1.0) -> list[float]:
+    """A playing-card snap: white transient through a 2-pole band resonator."""
     rng = random.Random(seed)
     total = int(seconds * SR)
+    w = 2 * math.pi * freq / SR
+    r = max(0.0, min(0.985, 1.0 - w / 10.0))
+    c1 = 2 * r * math.cos(w)
+    c2 = r * r
+    y1 = y2 = 0.0
     out = []
-    previous = 0.0
     for i in range(total):
         t = i / SR
-        white = rng.uniform(-1.0, 1.0)
-        # one-pole low-pass keeps the flick papery, not hissy
-        previous = previous + brightness * (white - previous) * 0.42
-        envelope = math.exp(-t * decay)
-        attack = min(1.0, t / 0.004)
-        out.append(previous * envelope * attack)
+        x = rng.uniform(-1.0, 1.0)
+        y = x * (1.0 - c2) + c1 * y1 - c2 * y2
+        y2, y1 = y1, y
+        envelope = math.exp(-t * decay) * min(1.0, t / 0.0012)
+        out.append((y * 0.9 + x * 0.12 * math.exp(-t * decay * 2.2)) * envelope * gain)
     return out
 
 
-def thump(seconds: float, freq: float, seed: int = 0) -> list[float]:
+def table_thump(seconds: float, freq: float, gain: float = 0.5) -> list[float]:
     total = int(seconds * SR)
-    return [
-        math.sin(2 * math.pi * freq * (i / SR)) * math.exp(-(i / SR) * 34.0) * 0.5
-        for i in range(total)
-    ]
+    out = []
+    for i in range(total):
+        t = i / SR
+        body = math.sin(2 * math.pi * freq * t) * math.exp(-t * 26.0)
+        knock = math.sin(2 * math.pi * freq * 2.7 * t) * math.exp(-t * 60.0) * 0.4
+        out.append((body + knock) * gain * min(1.0, t / 0.002))
+    return out
+
+
+def paper_rustle(seconds: float, seed: int, gain: float = 0.5) -> list[float]:
+    """Sliding cards: amplitude-modulated mid-band noise."""
+    rng = random.Random(seed)
+    total = int(seconds * SR)
+    previous = 0.0
+    out = []
+    for i in range(total):
+        t = i / SR
+        white = rng.uniform(-1.0, 1.0)
+        previous = previous + 0.30 * (white - previous)
+        mod = 0.55 + 0.45 * math.sin(2 * math.pi * 31.0 * t + math.sin(t * 9.0))
+        envelope = math.sin(math.pi * min(1.0, t / seconds)) ** 1.5
+        out.append(previous * mod * envelope * gain)
+    return out
 
 
 def chime(freq: float, seconds: float, gain: float = 0.5) -> list[float]:
@@ -100,36 +123,39 @@ def piano_note(freq: float, seconds: float, gain: float = 0.5) -> list[float]:
 
 
 def build_sfx() -> None:
-    deal = silence(0.34)
+    deal = silence(0.42)
     for index in range(4):
-        add_into(deal, index * 0.075, noise_burst(0.10, 42.0, seed=11 + index))
+        freq = 2600.0 + index * 350.0 + (index % 2) * 180.0
+        add_into(deal, index * 0.082, resonant_flick(0.075, seed=11 + index, freq=freq, decay=68.0, gain=0.9))
+    add_into(deal, 0.02, paper_rustle(0.30, seed=15, gain=0.16))
     write_wav("sfx_deal", deal)
 
-    write_wav("sfx_pickup", noise_burst(0.09, 55.0, seed=21, brightness=1.2))
+    write_wav("sfx_pickup", resonant_flick(0.06, seed=21, freq=4200.0, decay=95.0, gain=0.55))
 
-    place = silence(0.16)
-    add_into(place, 0.0, noise_burst(0.09, 48.0, seed=31))
-    add_into(place, 0.005, thump(0.10, 170.0))
+    place = silence(0.20)
+    add_into(place, 0.0, resonant_flick(0.07, seed=31, freq=3000.0, decay=75.0, gain=0.95))
+    add_into(place, 0.012, table_thump(0.11, 150.0, gain=0.42))
     write_wav("sfx_place", place)
 
-    collect = silence(0.42)
-    add_into(collect, 0.0, noise_burst(0.12, 40.0, seed=41))
-    add_into(collect, 0.09, noise_burst(0.12, 38.0, seed=42))
-    add_into(collect, 0.18, noise_burst(0.16, 30.0, seed=43, brightness=0.8))
-    add_into(collect, 0.02, thump(0.12, 150.0))
+    collect = silence(0.46)
+    add_into(collect, 0.0, resonant_flick(0.07, seed=41, freq=2800.0, decay=70.0, gain=0.9))
+    add_into(collect, 0.05, paper_rustle(0.26, seed=42, gain=0.42))
+    add_into(collect, 0.10, resonant_flick(0.06, seed=43, freq=3400.0, decay=80.0, gain=0.7))
+    add_into(collect, 0.28, table_thump(0.13, 130.0, gain=0.40))
     write_wav("sfx_collect", collect)
 
-    steal = silence(0.50)
-    add_into(steal, 0.0, noise_burst(0.14, 36.0, seed=51, brightness=1.1))
-    add_into(steal, 0.10, noise_burst(0.14, 34.0, seed=52, brightness=1.1))
-    add_into(steal, 0.22, noise_burst(0.20, 26.0, seed=53, brightness=0.9))
-    add_into(steal, 0.24, chime(660.0, 0.22, gain=0.16))
+    steal = silence(0.52)
+    add_into(steal, 0.0, paper_rustle(0.22, seed=51, gain=0.5))
+    add_into(steal, 0.06, resonant_flick(0.07, seed=52, freq=3100.0, decay=72.0, gain=0.9))
+    add_into(steal, 0.16, resonant_flick(0.07, seed=53, freq=3600.0, decay=72.0, gain=0.85))
+    add_into(steal, 0.30, table_thump(0.14, 120.0, gain=0.44))
+    add_into(steal, 0.30, chime(660.0, 0.18, gain=0.10))
     write_wav("sfx_steal", steal)
 
     lock = silence(0.70)
     add_into(lock, 0.0, chime(880.0, 0.5, gain=0.34))
     add_into(lock, 0.10, chime(1320.0, 0.5, gain=0.22))
-    add_into(lock, 0.0, thump(0.14, 120.0))
+    add_into(lock, 0.0, table_thump(0.14, 120.0, gain=0.30))
     write_wav("sfx_lock", lock)
 
     win = silence(1.0)
@@ -142,8 +168,8 @@ def build_sfx() -> None:
         add_into(lose, index * 0.20, piano_note(freq, 0.7, gain=0.32))
     write_wav("sfx_round_lose", lose)
 
-    click = silence(0.06)
-    add_into(click, 0.0, noise_burst(0.035, 90.0, seed=71, brightness=1.4))
+    click = silence(0.05)
+    add_into(click, 0.0, resonant_flick(0.03, seed=71, freq=5200.0, decay=140.0, gain=0.35))
     write_wav("sfx_click", click)
 
 

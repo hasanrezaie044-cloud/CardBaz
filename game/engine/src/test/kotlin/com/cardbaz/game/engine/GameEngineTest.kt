@@ -419,7 +419,7 @@ class GameEngineTest {
         assertTrue(record.collectedCards.contains(card(Rank.THREE)))
     }
     @Test
-    fun `pair placement creates and extends own collection and consumes the turn`() {
+    fun `group placement creates and extends own collection and consumes the turn`() {
         val state = baseState(
             hands = mapOf(
                 Seat.SOUTH to listOf(
@@ -433,10 +433,9 @@ class GameEngineTest {
         )
         val placed = GameEngine.reduce(
             state,
-            GharatCommand.PlacePair(
+            GharatCommand.PlaceGroup(
                 Seat.SOUTH,
-                card(Rank.FIVE, Suit.HEARTS),
-                card(Rank.FIVE, Suit.SPADES)
+                listOf(card(Rank.FIVE, Suit.HEARTS), card(Rank.FIVE, Suit.SPADES))
             )
         )
         val pile = placed.state.collections.getValue(Seat.SOUTH)
@@ -455,10 +454,9 @@ class GameEngineTest {
 
         val extended = GameEngine.reduce(
             placed.state.copy(turn = Seat.SOUTH),
-            GharatCommand.PlacePair(
+            GharatCommand.PlaceGroup(
                 Seat.SOUTH,
-                card(Rank.NINE),
-                card(Rank.NINE, Suit.HEARTS)
+                listOf(card(Rank.NINE), card(Rank.NINE, Suit.HEARTS))
             )
         ).state
         assertEquals(4, extended.collections.getValue(Seat.SOUTH).size)
@@ -466,26 +464,26 @@ class GameEngineTest {
     }
 
     @Test
-    fun `pair placement rejects mismatched ranks and foreign cards`() {
+    fun `group placement rejects mismatched ranks and foreign cards`() {
         val state = baseState(
             hands = mapOf(Seat.SOUTH to listOf(card(Rank.FIVE, Suit.HEARTS), card(Rank.SIX, Suit.SPADES)))
         )
         assertFailsWith<IllegalArgumentException> {
             GameEngine.reduce(
                 state,
-                GharatCommand.PlacePair(Seat.SOUTH, card(Rank.FIVE, Suit.HEARTS), card(Rank.SIX, Suit.SPADES))
+                GharatCommand.PlaceGroup(Seat.SOUTH, listOf(card(Rank.FIVE, Suit.HEARTS), card(Rank.SIX, Suit.SPADES)))
             )
         }
         assertFailsWith<IllegalArgumentException> {
             GameEngine.reduce(
                 state,
-                GharatCommand.PlacePair(Seat.SOUTH, card(Rank.FIVE, Suit.HEARTS), card(Rank.FIVE, Suit.HEARTS))
+                GharatCommand.PlaceGroup(Seat.SOUTH, listOf(card(Rank.FIVE, Suit.HEARTS), card(Rank.FIVE, Suit.HEARTS)))
             )
         }
         assertFailsWith<IllegalArgumentException> {
             GameEngine.reduce(
                 state,
-                GharatCommand.PlacePair(Seat.EAST, card(Rank.FIVE, Suit.HEARTS), card(Rank.FIVE, Suit.HEARTS))
+                GharatCommand.PlaceGroup(Seat.EAST, listOf(card(Rank.FIVE, Suit.HEARTS), card(Rank.FIVE, Suit.HEARTS)))
             )
         }
     }
@@ -644,5 +642,55 @@ class GameEngineTest {
     @Test
     fun `match target defaults to two hundred`() {
         assertEquals(200, GharatRules().targetScore)
+    }
+    @Test
+    fun `three and four card groups of one rank can be placed and four locks`() {
+        val state = baseState(
+            hands = mapOf(
+                Seat.SOUTH to listOf(
+                    card(Rank.FIVE, Suit.CLUBS),
+                    card(Rank.FIVE, Suit.DIAMONDS),
+                    card(Rank.FIVE, Suit.HEARTS),
+                    card(Rank.FIVE, Suit.SPADES)
+                ),
+                Seat.EAST to listOf(card(Rank.NINE))
+            )
+        )
+        val three = GameEngine.reduce(
+            state.copy(hands = state.hands + (Seat.SOUTH to state.hands.getValue(Seat.SOUTH).drop(1))),
+            GharatCommand.PlaceGroup(
+                Seat.SOUTH,
+                listOf(
+                    card(Rank.FIVE, Suit.DIAMONDS),
+                    card(Rank.FIVE, Suit.HEARTS),
+                    card(Rank.FIVE, Suit.SPADES)
+                )
+            )
+        )
+        assertEquals(3, three.state.collections.getValue(Seat.SOUTH).size)
+        assertFalse(three.state.collections.getValue(Seat.SOUTH).isTopGroupProtected)
+
+        val four = GameEngine.reduce(
+            state,
+            GharatCommand.PlaceGroup(
+                Seat.SOUTH,
+                listOf(
+                    card(Rank.FIVE, Suit.CLUBS),
+                    card(Rank.FIVE, Suit.DIAMONDS),
+                    card(Rank.FIVE, Suit.HEARTS),
+                    card(Rank.FIVE, Suit.SPADES)
+                )
+            )
+        )
+        val pile = four.state.collections.getValue(Seat.SOUTH)
+        assertEquals(4, pile.size)
+        assertTrue(pile.isTopGroupProtected)
+        assertTrue(four.events.any { it is GharatEvent.GroupProtected })
+        assertFailsWith<IllegalArgumentException> {
+            GameEngine.reduce(
+                state,
+                GharatCommand.PlaceGroup(Seat.SOUTH, listOf(card(Rank.FIVE, Suit.CLUBS)))
+            )
+        }
     }
 }

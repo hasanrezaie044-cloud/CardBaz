@@ -37,7 +37,7 @@ object GameEngine {
 
     fun reduce(state: GharatState, command: GharatCommand): Transition = when (command) {
         is GharatCommand.PlayCard -> playCard(state, command)
-        is GharatCommand.PlacePair -> placePair(state, command)
+        is GharatCommand.PlaceGroup -> placeGroup(state, command)
         is GharatCommand.StartNextRound -> startNextRound(state, command.seed)
     }
 
@@ -145,28 +145,27 @@ object GameEngine {
         return advanceAfterPlay(afterPlay, events, keepTurn = captured)
     }
 
-    private fun placePair(state: GharatState, command: GharatCommand.PlacePair): Transition {
+    private fun placeGroup(state: GharatState, command: GharatCommand.PlaceGroup): Transition {
         require(state.phase == Phase.PLAYER_TURN) { "The round is not accepting card plays." }
         require(state.turn == command.seat) { "It is not ${command.seat}'s turn." }
+        val cards = command.cards
+        require(cards.size in 2..4) { "A group needs two to four cards." }
+        require(cards.distinct().size == cards.size) { "Group cards must be distinct." }
+        require(cards.distinctBy { it.rank }.size == 1) { "A group must share one rank." }
         val hand = state.hands.getValue(command.seat)
-        require(command.first in hand && command.second in hand) {
-            "Both pair cards must be in the player's hand."
-        }
-        require(command.first != command.second) { "The pair must be two distinct cards." }
-        require(command.first.rank == command.second.rank) { "A pair must share one rank." }
+        require(cards.all { it in hand }) { "Every group card must be in the player's hand." }
 
         val ownPile = state.collections.getValue(command.seat)
-        val newPile = Pile(ownPile.cards + listOf(command.first, command.second))
+        val newPile = Pile(ownPile.cards + cards)
         val collections = state.collections + (command.seat to newPile)
-        val events = mutableListOf<GharatEvent>(
-            GharatEvent.PairPlaced(command.seat, listOf(command.first, command.second))
-        )
+        val events = mutableListOf<GharatEvent>(GharatEvent.PairPlaced(command.seat, cards))
         events += protectionEvents(state.collections, collections)
+        var remaining = hand
+        cards.forEach { remaining = remaining - it }
         val afterPlay = state.copy(
-            hands = state.hands + (command.seat to (hand - command.first - command.second)),
+            hands = state.hands + (command.seat to remaining),
             collections = collections,
-            captureHistory = state.captureHistory +
-                PairRecord(command.seat, listOf(command.first, command.second))
+            captureHistory = state.captureHistory + PairRecord(command.seat, cards)
         )
         return advanceAfterPlay(afterPlay, events, keepTurn = false)
     }
