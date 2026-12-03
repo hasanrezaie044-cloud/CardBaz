@@ -311,7 +311,10 @@ object GameEngine {
             bidderTeam to bidderDelta,
             defenderTeam to defenderCardPoints
         )
-        val matchScore = state.matchScore + scoreDelta
+        // Kotlin's Map.plus replaces values; match scores must be added numerically.
+        val matchScore = Team.entries.associateWith { team ->
+            state.matchScore.getValue(team) + (scoreDelta[team] ?: 0)
+        }
         val winner = determineWinner(matchScore, profile, bidderTeam)
         val phase = if (winner == null) Phase.ROUND_SCORING else Phase.MATCH_FINISHED
         val events = priorEvents + buildList {
