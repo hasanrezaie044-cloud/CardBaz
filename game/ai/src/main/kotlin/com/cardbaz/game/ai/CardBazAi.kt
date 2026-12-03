@@ -156,8 +156,8 @@ class CardBazAi(
     }
 
     private fun handStrength(hand: Set<Card>): Int {
-        val highCardValue = hand.sumOf { card ->
-            when (card.rank) {
+        val highCardValue = hand.fold(0) { total, card ->
+            total + when (card.rank) {
                 Rank.ACE -> 9
                 Rank.KING -> 7
                 Rank.QUEEN -> 5
