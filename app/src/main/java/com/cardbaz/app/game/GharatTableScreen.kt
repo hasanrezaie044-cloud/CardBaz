@@ -437,23 +437,21 @@ private fun TableFelt() {
                 androidx.compose.ui.geometry.Offset(size.width - inset, size.height - inset) to 180f,
                 androidx.compose.ui.geometry.Offset(inset, size.height - inset) to 270f
             )
-            corners.forEach { (corner, degrees) ->
-                rotate(degrees, pivot = corner) {
-                    drawArc(
-                        color = gold,
-                        startAngle = 0f,
-                        sweepAngle = 90f,
-                        useCenter = false,
-                        topLeft = corner - androidx.compose.ui.geometry.Offset(arc / 2, arc / 2),
-                        size = androidx.compose.ui.geometry.Size(arc, arc),
-                        strokeWidth = 2.4f
-                    )
-                    drawCircle(
-                        color = gold,
-                        radius = 3.4f,
-                        center = corner + androidx.compose.ui.geometry.Offset(10f, 10f)
-                    )
-                }
+            corners.forEach { (corner, startAngle) ->
+                drawArc(
+                    color = gold,
+                    startAngle = startAngle,
+                    sweepAngle = 90f,
+                    useCenter = false,
+                    topLeft = corner - androidx.compose.ui.geometry.Offset(arc / 2, arc / 2),
+                    size = androidx.compose.ui.geometry.Size(arc, arc),
+                    style = androidx.compose.ui.graphics.Stroke(width = 2.4f)
+                )
+                drawCircle(
+                    color = gold,
+                    radius = 3.4f,
+                    center = corner + androidx.compose.ui.geometry.Offset(0f, 0f)
+                )
             }
         }
     }
