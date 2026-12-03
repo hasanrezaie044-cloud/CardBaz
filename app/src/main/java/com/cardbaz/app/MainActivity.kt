@@ -7,6 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import com.cardbaz.app.navigation.CardBazApp
 import com.cardbaz.core.designsystem.CardBazColors
 import com.cardbaz.core.designsystem.CardBazTheme
 
