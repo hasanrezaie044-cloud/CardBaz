@@ -1,8 +1,10 @@
 package com.cardbaz.game.ai
 
+import com.cardbaz.game.engine.CaptureRecord
 import com.cardbaz.game.engine.CaptureSource
 import com.cardbaz.game.engine.Card
 import com.cardbaz.game.engine.GharatObservation
+import com.cardbaz.game.engine.PairRecord
 import com.cardbaz.game.engine.Phase
 import com.cardbaz.game.engine.Pile
 import com.cardbaz.game.engine.Seat
@@ -120,6 +122,7 @@ class CardBazAi(
             owner != observation.seat &&
                 (observation.rules.allowTeammateCapture ||
                     !observation.rules.areTeammates(observation.seat, owner)) &&
+                (observation.collectionTopRuns[owner] ?: 0) < 4 &&
                 observation.collectionTops[owner]?.rank == card.rank
         }
         for (owner in opponents) {
@@ -142,14 +145,19 @@ class CardBazAi(
     ): Map<Seat, Pile> {
         val piles = observation.rules.activeSeats.associateWith { mutableListOf<Card>() }
         for (record in observation.captureHistory) {
-            for (capture in record.captures) {
-                val source = capture.source
-                if (source is CaptureSource.Collection) {
-                    val pile = piles.getValue(source.owner)
-                    repeat(capture.cards.size) { if (pile.isNotEmpty()) pile.removeAt(pile.lastIndex) }
+            when (record) {
+                is CaptureRecord -> {
+                    for (capture in record.capture.captures) {
+                        val source = capture.source
+                        if (source is CaptureSource.Collection) {
+                            val pile = piles.getValue(source.owner)
+                            repeat(capture.cards.size) { if (pile.isNotEmpty()) pile.removeAt(pile.lastIndex) }
+                        }
+                    }
+                    piles.getValue(record.capture.capturer).addAll(record.capture.collectedCards)
                 }
+                is PairRecord -> piles.getValue(record.seat).addAll(record.cards)
             }
-            piles.getValue(record.capturer).addAll(record.collectedCards)
         }
         return piles.mapValues { Pile(it.value) }
     }
@@ -162,8 +170,13 @@ class CardBazAi(
         observation.centerTop?.let(::add)
         addAll(observation.collectionTops.values.filterNotNull())
         observation.captureHistory.forEach { record ->
-            add(record.playedCard)
-            addAll(record.collectedCards)
+            when (record) {
+                is CaptureRecord -> {
+                    add(record.capture.playedCard)
+                    addAll(record.capture.collectedCards)
+                }
+                is PairRecord -> addAll(record.cards)
+            }
         }
         if (difficulty == AiDifficulty.HARD) {
             publicCollections.values.forEach { addAll(it.cards) }

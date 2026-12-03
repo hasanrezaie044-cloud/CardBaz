@@ -107,6 +107,29 @@ class GharatViewModel(
         scheduleAi()
     }
 
+    /** Places two equal-rank hand cards onto the human's own collection. */
+    fun playPair(first: Card, second: Card) {
+        val current = _state.value
+        if (current.game.phase != Phase.PLAYER_TURN) return
+        if (current.game.turn != current.humanSeat) return
+        val hand = current.game.hands[current.humanSeat].orEmpty()
+        if (first !in hand || second !in hand) return
+        if (first == second || first.rank != second.rank) return
+        val transition = GameEngine.reduce(
+            current.game,
+            GharatCommand.PlacePair(current.humanSeat, first, second)
+        )
+        _state.value = current.copy(
+            game = transition.state,
+            message = eventMessage(transition.events),
+            lastEvents = transition.events,
+            actionSerial = current.actionSerial + 1,
+            restored = false
+        )
+        persist()
+        scheduleAi()
+    }
+
     fun startNextRound() {
         val current = _state.value
         if (current.game.phase != Phase.ROUND_OVER) return
@@ -196,20 +219,30 @@ class GharatViewModel(
 
     private fun animationWait(events: List<GharatEvent>): Long = when {
         events.any { it is GharatEvent.CardsCaptured } -> GharatMotion.CAPTURE_MS
+        events.any { it is GharatEvent.PairPlaced } -> GharatMotion.PLAY_MS
         events.any { it is GharatEvent.CardPlayed } -> GharatMotion.PLAY_MS
         events.any { it is GharatEvent.CardsDealt } -> GharatMotion.DEAL_MS
         else -> 0L
     }
 
     private fun eventMessage(events: List<GharatEvent>): String? {
+        val lockMine = events.filterIsInstance<GharatEvent.GroupProtected>()
+            .any { it.seat == _state.value.humanSeat }
+        val suffix = when {
+            events.any { it is GharatEvent.GroupProtected } && lockMine -> " • گروه چهارتایی شما قفل شد"
+            events.any { it is GharatEvent.GroupProtected } -> " • گروه چهارتایی حریف قفل شد"
+            else -> ""
+        }
         val capture = events.filterIsInstance<GharatEvent.CardsCaptured>().lastOrNull()
         if (capture != null) {
-            return if (capture.capture.capturer == _state.value.humanSeat) {
+            val base = if (capture.capture.capturer == _state.value.humanSeat) {
                 "غارت شد! ${capture.capture.collectedCards.size} کارت"
             } else {
                 "حریف غارت کرد"
             }
+            return base + suffix
         }
+        if (events.any { it is GharatEvent.PairPlaced }) return "جفت در دستهٔ شما نشست" + suffix
         if (events.any { it is GharatEvent.RoundScored }) return "پایان دور"
         if (events.any { it is GharatEvent.MatchFinished }) return "پایان بازی"
         return null

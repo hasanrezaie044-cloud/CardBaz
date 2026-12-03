@@ -18,6 +18,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.PlayArrow
@@ -26,22 +28,29 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.cardbaz.app.components.CardBazBottomBar
 import com.cardbaz.app.components.CardBazScreen
 import com.cardbaz.app.components.HomeTab
 import com.cardbaz.app.components.fa
+import com.cardbaz.app.game.CardBazSfx
+import com.cardbaz.app.game.GameAudio
 import com.cardbaz.app.data.LeaderUi
 import com.cardbaz.app.data.MatchUi
 import com.cardbaz.app.data.SampleData
@@ -267,8 +276,12 @@ private fun LeaderRow(leader: LeaderUi) {
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onLogout: () -> Unit) {
-    var music by remember { mutableStateOf(true) }
-    var sfx by remember { mutableStateOf(true) }
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { GameAudio.init(context) }
+    var musicVol by remember { mutableFloatStateOf(GameAudio.musicVolume) }
+    var sfxVol by remember { mutableFloatStateOf(GameAudio.sfxVolume) }
+    var musicMute by remember { mutableStateOf(GameAudio.musicMuted) }
+    var sfxMute by remember { mutableStateOf(GameAudio.sfxMuted) }
     var vibration by remember { mutableStateOf(false) }
     var reduceMotion by remember { mutableStateOf(false) }
     var persianDigits by remember { mutableStateOf(true) }
@@ -280,8 +293,27 @@ fun SettingsScreen(onBack: () -> Unit, onLogout: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             SectionTitle("صدا و حس لمسی")
-            SettingSwitch("موسیقی", music) { music = it }
-            SettingSwitch("جلوه‌های صوتی", sfx) { sfx = it }
+            AudioVolumePanel(
+                title = "موسیقی پس‌زمینه",
+                volume = musicVol,
+                muted = musicMute,
+                onVolume = { musicVol = it; GameAudio.setMusicVolume(it, context) },
+                onMute = { musicMute = it; GameAudio.setMusicMuted(it, context) },
+                onTest = { GameAudio.startMusic(context) }
+            )
+            AudioVolumePanel(
+                title = "جلوه‌های صوتی",
+                volume = sfxVol,
+                muted = sfxMute,
+                onVolume = { sfxVol = it; GameAudio.setSfxVolume(it, context) },
+                onMute = { sfxMute = it; GameAudio.setSfxMuted(it, context) },
+                onTest = { GameAudio.play(CardBazSfx.Collect) }
+            )
+            Text(
+                "صداها بین جلسات بازی ذخیره می‌شوند.",
+                style = MaterialTheme.typography.bodySmall,
+                color = CardBazColors.TextSecondary
+            )
             SettingSwitch("لرزش", vibration) { vibration = it }
             SectionTitle("گرافیک")
             SettingAction("کیفیت گرافیک", qualities[quality]) { quality = (quality + 1) % qualities.size }
@@ -310,6 +342,48 @@ private fun SettingSwitch(title: String, checked: Boolean, onChange: (Boolean) -
                     uncheckedThumbColor = CardBazColors.TextMuted,
                     uncheckedTrackColor = CardBazColors.SurfaceRaised
                 )
+            )
+        }
+    }
+}
+
+@Composable
+private fun AudioVolumePanel(
+    title: String,
+    volume: Float,
+    muted: Boolean,
+    onVolume: (Float) -> Unit,
+    onMute: (Boolean) -> Unit,
+    onTest: () -> Unit
+) {
+    GlassPanel(modifier = Modifier.fillMaxWidth()) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                androidx.compose.material3.IconButton(onClick = { onTest() }) {
+                    Icon(Icons.Default.PlayArrow, "پخش آزمایشی", tint = CardBazColors.Gold300)
+                }
+                androidx.compose.material3.IconButton(onClick = { onMute(!muted) }) {
+                    Icon(
+                        imageVector = if (muted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+                        contentDescription = if (muted) "باصدا کردن" else "بی‌صدا کردن",
+                        tint = if (muted) CardBazColors.TextMuted else CardBazColors.Gold300
+                    )
+                }
+            }
+            Slider(
+                value = volume,
+                onValueChange = onVolume,
+                colors = SliderDefaults.colors(
+                    thumbColor = CardBazColors.Gold300,
+                    activeTrackColor = CardBazColors.Gold500,
+                    inactiveTrackColor = CardBazColors.SurfaceRaised
+                )
+            )
+            Text(
+                text = "${(volume * 100).toInt().fa()}٪",
+                style = MaterialTheme.typography.labelSmall,
+                color = CardBazColors.TextSecondary
             )
         }
     }

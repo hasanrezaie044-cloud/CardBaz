@@ -107,6 +107,12 @@ data class Pile(val cards: List<Card> = emptyList()) {
         val count = topConsecutiveMatching().size
         return Pile(cards.dropLast(count))
     }
+
+    /**
+     * A top group of four consecutive equal ranks is locked: it holds every
+     * copy of that rank and can never be stolen or moved again.
+     */
+    val isTopGroupProtected: Boolean get() = topConsecutiveMatching().size >= 4
 }
 
 enum class Phase { PLAYER_TURN, ROUND_OVER, MATCH_OVER }
@@ -121,7 +127,15 @@ data class CapturedCards(
     val cards: List<Card>
 )
 
+/** Ordered public log of everything that ever changed a collection pile. */
+sealed interface PublicRecord
+
 /** Public record of a capture; contains only cards that were face-up. */
+data class CaptureRecord(val capture: PublicCapture) : PublicRecord
+
+/** Public record of a pair placed into the player's own collection. */
+data class PairRecord(val seat: Seat, val cards: List<Card>) : PublicRecord
+
 data class PublicCapture(
     val capturer: Seat,
     val playedCard: Card,
@@ -143,7 +157,7 @@ data class GharatState(
     val roundPoints: Map<Seat, Int> = emptyMap(),
     val matchPoints: Map<Seat, Int> = emptyMap(),
     val winner: Set<Seat>? = null,
-    val captureHistory: List<PublicCapture> = emptyList()
+    val captureHistory: List<PublicRecord> = emptyList()
 ) {
     val activeSeats: List<Seat> get() = rules.activeSeats
     val stockCount: Int get() = stock.size
@@ -151,6 +165,10 @@ data class GharatState(
 
 sealed interface GharatCommand {
     data class PlayCard(val seat: Seat, val card: Card) : GharatCommand
+
+    /** Places two equal-rank hand cards onto the player's own collection. */
+    data class PlacePair(val seat: Seat, val first: Card, val second: Card) : GharatCommand
+
     data class StartNextRound(val seed: Long) : GharatCommand
 }
 
@@ -166,6 +184,8 @@ sealed interface GharatEvent {
     data class CardPlayed(val seat: Seat, val card: Card) : GharatEvent
     data class CardsCaptured(val capture: PublicCapture) : GharatEvent
     data class CardPlacedOnTable(val seat: Seat, val card: Card) : GharatEvent
+    data class PairPlaced(val seat: Seat, val cards: List<Card>) : GharatEvent
+    data class GroupProtected(val seat: Seat, val rank: Rank) : GharatEvent
     data class RoundScored(
         val roundPoints: Map<Seat, Int>,
         val matchPoints: Map<Seat, Int>
@@ -200,7 +220,8 @@ data class GharatObservation(
     val collectionCounts: Map<Seat, Int>,
     val roundPoints: Map<Seat, Int>,
     val matchPoints: Map<Seat, Int>,
-    val captureHistory: List<PublicCapture>
+    val captureHistory: List<PublicRecord>,
+    val collectionTopRuns: Map<Seat, Int>
 ) {
     val isMyTurn: Boolean get() = phase == Phase.PLAYER_TURN && turn == seat
     val legalCards: List<Card> get() = if (isMyTurn) hand else emptyList()

@@ -2,14 +2,17 @@ package com.cardbaz.app.game
 
 import android.content.Context
 import com.cardbaz.game.ai.AiDifficulty
+import com.cardbaz.game.engine.CaptureRecord
 import com.cardbaz.game.engine.CapturedCards
 import com.cardbaz.game.engine.CaptureSource
 import com.cardbaz.game.engine.Card
 import com.cardbaz.game.engine.GharatRules
 import com.cardbaz.game.engine.GharatState
 import com.cardbaz.game.engine.Phase
+import com.cardbaz.game.engine.PairRecord
 import com.cardbaz.game.engine.Pile
 import com.cardbaz.game.engine.PublicCapture
+import com.cardbaz.game.engine.PublicRecord
 import com.cardbaz.game.engine.Rank
 import com.cardbaz.game.engine.Seat
 import com.cardbaz.game.engine.Suit
@@ -115,7 +118,18 @@ class GharatStore(context: Context) {
             JSONArray().apply { seats.forEach { put(it.name) } }
         })
         put("captureHistory", JSONArray().apply {
-            state.captureHistory.forEach { put(writeCapture(it)) }
+            state.captureHistory.forEach { record ->
+                put(
+                    when (record) {
+                        is CaptureRecord -> writeCapture(record.capture).put("kind", "capture")
+                        is PairRecord -> JSONObject().apply {
+                            put("kind", "pair")
+                            put("seat", record.seat.name)
+                            put("cards", writeCards(record.cards))
+                        }
+                    }
+                )
+            }
         })
     }
 
@@ -134,7 +148,7 @@ class GharatStore(context: Context) {
             roundPoints = readSeatInts(json.optJSONObject("roundPoints")),
             matchPoints = readSeatInts(json.optJSONObject("matchPoints")),
             winner = json.optJSONArray("winner")?.let(::readSeats),
-            captureHistory = json.optJSONArray("captureHistory")?.let(::readCaptures).orEmpty()
+            captureHistory = json.optJSONArray("captureHistory")?.let(::readRecords).orEmpty()
         )
     }
 
@@ -158,15 +172,23 @@ class GharatStore(context: Context) {
         })
     }
 
-    private fun readCaptures(array: JSONArray): List<PublicCapture> =
+    private fun readRecords(array: JSONArray): List<PublicRecord> =
         List(array.length()) { index ->
             val item = array.getJSONObject(index)
-            PublicCapture(
-                capturer = Seat.valueOf(item.getString("capturer")),
-                playedCard = readCard(item.getJSONObject("playedCard")),
-                captures = item.getJSONArray("captures").let(::readCapturedCards),
-                collectedCards = readCards(item.getJSONArray("collectedCards"))
-            )
+            when (item.optString("kind", "capture")) {
+                "pair" -> PairRecord(
+                    seat = Seat.valueOf(item.getString("seat")),
+                    cards = readCards(item.getJSONArray("cards"))
+                )
+                else -> CaptureRecord(
+                    PublicCapture(
+                        capturer = Seat.valueOf(item.getString("capturer")),
+                        playedCard = readCard(item.getJSONObject("playedCard")),
+                        captures = item.getJSONArray("captures").let(::readCapturedCards),
+                        collectedCards = readCards(item.getJSONArray("collectedCards"))
+                    )
+                )
+            }
         }
 
     private fun readCapturedCards(array: JSONArray): List<CapturedCards> =
@@ -211,6 +233,6 @@ class GharatStore(context: Context) {
         buildSet { repeat(array.length()) { add(Seat.valueOf(array.getString(it))) } }
 
     private companion object {
-        const val SAVE_VERSION = 2
+        const val SAVE_VERSION = 3
     }
 }

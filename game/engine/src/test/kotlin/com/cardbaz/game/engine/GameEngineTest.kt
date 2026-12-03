@@ -413,9 +413,191 @@ class GameEngineTest {
             state,
             GharatCommand.PlayCard(Seat.SOUTH, card(Rank.THREE, Suit.HEARTS))
         ).state
-        val record = next.captureHistory.single()
+        val record = next.captureHistory.filterIsInstance<CaptureRecord>().single().capture
         assertEquals(Seat.SOUTH, record.capturer)
         assertEquals(card(Rank.THREE, Suit.HEARTS), record.playedCard)
         assertTrue(record.collectedCards.contains(card(Rank.THREE)))
+    }
+    @Test
+    fun `pair placement creates and extends own collection and consumes the turn`() {
+        val state = baseState(
+            hands = mapOf(
+                Seat.SOUTH to listOf(
+                    card(Rank.FIVE, Suit.HEARTS),
+                    card(Rank.FIVE, Suit.SPADES),
+                    card(Rank.NINE),
+                    card(Rank.NINE, Suit.HEARTS)
+                ),
+                Seat.EAST to listOf(card(Rank.TWO, Suit.HEARTS))
+            )
+        )
+        val placed = GameEngine.reduce(
+            state,
+            GharatCommand.PlacePair(
+                Seat.SOUTH,
+                card(Rank.FIVE, Suit.HEARTS),
+                card(Rank.FIVE, Suit.SPADES)
+            )
+        )
+        val pile = placed.state.collections.getValue(Seat.SOUTH)
+        assertEquals(2, pile.size)
+        assertEquals(card(Rank.FIVE, Suit.SPADES), pile.top)
+        assertEquals(
+            listOf(card(Rank.FIVE, Suit.HEARTS), card(Rank.FIVE, Suit.SPADES)),
+            placed.state.captureHistory.filterIsInstance<PairRecord>().single().cards
+        )
+        assertTrue(placed.events.any { it is GharatEvent.PairPlaced })
+        assertEquals(Seat.EAST, placed.state.turn)
+        assertEquals(
+            listOf(card(Rank.NINE), card(Rank.NINE, Suit.HEARTS)),
+            placed.state.hands.getValue(Seat.SOUTH)
+        )
+
+        val extended = GameEngine.reduce(
+            placed.state.copy(turn = Seat.SOUTH),
+            GharatCommand.PlacePair(
+                Seat.SOUTH,
+                card(Rank.NINE),
+                card(Rank.NINE, Suit.HEARTS)
+            )
+        ).state
+        assertEquals(4, extended.collections.getValue(Seat.SOUTH).size)
+        assertEquals(card(Rank.NINE, Suit.HEARTS), extended.collections.getValue(Seat.SOUTH).top)
+    }
+
+    @Test
+    fun `pair placement rejects mismatched ranks and foreign cards`() {
+        val state = baseState(
+            hands = mapOf(Seat.SOUTH to listOf(card(Rank.FIVE, Suit.HEARTS), card(Rank.SIX, Suit.SPADES)))
+        )
+        assertFailsWith<IllegalArgumentException> {
+            GameEngine.reduce(
+                state,
+                GharatCommand.PlacePair(Seat.SOUTH, card(Rank.FIVE, Suit.HEARTS), card(Rank.SIX, Suit.SPADES))
+            )
+        }
+        assertFailsWith<IllegalArgumentException> {
+            GameEngine.reduce(
+                state,
+                GharatCommand.PlacePair(Seat.SOUTH, card(Rank.FIVE, Suit.HEARTS), card(Rank.FIVE, Suit.HEARTS))
+            )
+        }
+        assertFailsWith<IllegalArgumentException> {
+            GameEngine.reduce(
+                state,
+                GharatCommand.PlacePair(Seat.EAST, card(Rank.FIVE, Suit.HEARTS), card(Rank.FIVE, Suit.HEARTS))
+            )
+        }
+    }
+
+    @Test
+    fun `four of a kind on top is protected and cannot be stolen`() {
+        val fives = listOf(
+            card(Rank.FIVE, Suit.CLUBS),
+            card(Rank.FIVE, Suit.DIAMONDS),
+            card(Rank.FIVE, Suit.HEARTS),
+            card(Rank.FIVE, Suit.SPADES)
+        )
+        // Synthetic state: the hand five duplicates a pile copy on purpose — with a
+        // real 52-card deck a locked four leaves no matching card in any hand.
+        val state = baseState(
+            center = Pile(listOf(card(Rank.TWO), card(Rank.THREE))),
+            hands = mapOf(Seat.SOUTH to listOf(card(Rank.FIVE, Suit.HEARTS))),
+            collections = mapOf(Seat.EAST to Pile(fives))
+        )
+        val played = GameEngine.reduce(
+            state,
+            GharatCommand.PlayCard(Seat.SOUTH, state.hands.getValue(Seat.SOUTH).first())
+        ).state
+        // No steal: the played five lands on the center, opponent pile untouched.
+        assertEquals(Pile(fives), played.collections.getValue(Seat.EAST))
+        assertEquals(Rank.FIVE, played.center.top?.rank)
+        assertTrue(played.collections.getValue(Seat.EAST).isTopGroupProtected)
+    }
+
+    @Test
+    fun `stealing a three run forms a locked four and emits protection`() {
+        val threes = listOf(
+            card(Rank.FIVE, Suit.CLUBS),
+            card(Rank.FIVE, Suit.DIAMONDS),
+            card(Rank.FIVE, Suit.HEARTS)
+        )
+        val state = baseState(
+            hands = mapOf(Seat.SOUTH to listOf(card(Rank.FIVE, Suit.SPADES))),
+            collections = mapOf(Seat.EAST to Pile(threes))
+        )
+        val transition = GameEngine.reduce(
+            state,
+            GharatCommand.PlayCard(Seat.SOUTH, card(Rank.FIVE, Suit.SPADES))
+        )
+        val own = transition.state.collections.getValue(Seat.SOUTH)
+        assertEquals(4, own.topConsecutiveMatching().size)
+        assertTrue(own.isTopGroupProtected)
+        assertTrue(transition.events.any { it is GharatEvent.GroupProtected })
+        assertEquals(0, transition.state.collections.getValue(Seat.EAST).size)
+    }
+
+    @Test
+    fun `exposing a locked four by stealing the card above it protects the group`() {
+        val pile = Pile(
+            listOf(
+                card(Rank.FIVE, Suit.CLUBS),
+                card(Rank.FIVE, Suit.DIAMONDS),
+                card(Rank.FIVE, Suit.HEARTS),
+                card(Rank.FIVE, Suit.SPADES),
+                card(Rank.NINE)
+            )
+        )
+        val state = baseState(
+            hands = mapOf(Seat.SOUTH to listOf(card(Rank.NINE, Suit.HEARTS))),
+            collections = mapOf(Seat.EAST to pile)
+        )
+        val transition = GameEngine.reduce(
+            state,
+            GharatCommand.PlayCard(Seat.SOUTH, card(Rank.NINE, Suit.HEARTS))
+        )
+        val victim = transition.state.collections.getValue(Seat.EAST)
+        assertEquals(4, victim.size)
+        assertTrue(victim.isTopGroupProtected)
+        assertTrue(transition.events.any { it is GharatEvent.GroupProtected })
+        // The locked group survives scoring: it stays with its owner.
+        assertEquals(4, victim.topConsecutiveMatching().size)
+    }
+
+    @Test
+    fun `cards below the exposed top are never stealable`() {
+        val pile = Pile(listOf(card(Rank.FIVE), card(Rank.FIVE, Suit.HEARTS), card(Rank.NINE)))
+        val state = baseState(
+            center = Pile(listOf(card(Rank.TWO))),
+            hands = mapOf(Seat.SOUTH to listOf(card(Rank.FIVE, Suit.SPADES))),
+            collections = mapOf(Seat.EAST to pile)
+        )
+        val played = GameEngine.reduce(
+            state,
+            GharatCommand.PlayCard(Seat.SOUTH, card(Rank.FIVE, Suit.SPADES))
+        ).state
+        assertEquals(pile, played.collections.getValue(Seat.EAST))
+        assertEquals(Rank.FIVE, played.center.top?.rank)
+    }
+
+    @Test
+    fun `observation exposes collection top runs for lock indicators`() {
+        val state = baseState(
+            collections = mapOf(
+                Seat.EAST to Pile(listOf(card(Rank.FIVE), card(Rank.FIVE, Suit.HEARTS))),
+                Seat.NORTH to Pile(
+                    listOf(
+                        card(Rank.SIX),
+                        card(Rank.SIX, Suit.HEARTS),
+                        card(Rank.SIX, Suit.DIAMONDS),
+                        card(Rank.SIX, Suit.SPADES)
+                    )
+                )
+            )
+        )
+        val observation = GameEngine.observation(state, Seat.SOUTH)
+        assertEquals(2, observation.collectionTopRuns[Seat.EAST])
+        assertEquals(4, observation.collectionTopRuns[Seat.NORTH])
+        assertTrue(state.collections.getValue(Seat.NORTH).isTopGroupProtected)
     }
 }

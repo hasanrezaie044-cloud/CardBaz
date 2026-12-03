@@ -5,12 +5,14 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -35,9 +37,10 @@ enum class CardSuit(val symbol: String, val isRed: Boolean) {
     SPADES("♠", false)
 }
 
+/** Card faces use standard international notation; the UI stays Persian. */
 enum class CardRank(val label: String) {
-    TWO("۲"), THREE("۳"), FOUR("۴"), FIVE("۵"), SIX("۶"),
-    SEVEN("۷"), EIGHT("۸"), NINE("۹"), TEN("۱۰"),
+    TWO("2"), THREE("3"), FOUR("4"), FIVE("5"), SIX("6"),
+    SEVEN("7"), EIGHT("8"), NINE("9"), TEN("10"),
     JACK("J"), QUEEN("Q"), KING("K"), ACE("A")
 }
 
@@ -86,33 +89,130 @@ fun PlayingCard(
 @Composable
 private fun FaceUpCard(card: CardUi) {
     val color = if (card.suit.isRed) CardBazColors.CardRed else CardBazColors.CardBlack
-    Box(modifier = Modifier.fillMaxSize().padding(7.dp)) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        CornerIndex(card, color, Modifier.align(Alignment.TopStart).padding(6.dp))
+        CornerIndex(
+            card,
+            color,
+            Modifier.align(Alignment.BottomEnd).padding(6.dp).graphicsLayer { rotationZ = 180f }
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 13.dp, vertical = 21.dp)
+        ) {
+            when (card.rank) {
+                CardRank.ACE -> Text(
+                    text = card.suit.symbol,
+                    modifier = Modifier.align(Alignment.Center),
+                    color = color,
+                    style = MaterialTheme.typography.displayMedium
+                )
+                CardRank.JACK, CardRank.QUEEN, CardRank.KING -> CourtMedallion(card)
+                else -> PipField(card, color)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CornerIndex(card: CardUi, color: Color, modifier: Modifier) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = card.rank.label,
-            modifier = Modifier.align(Alignment.TopStart),
-            color = color,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = card.suit.symbol,
-            modifier = Modifier.align(Alignment.TopEnd),
-            color = color,
-            style = MaterialTheme.typography.labelLarge
-        )
-        Text(
-            text = card.suit.symbol,
-            modifier = Modifier.align(Alignment.Center),
-            color = color,
-            style = MaterialTheme.typography.displayMedium
-        )
-        Text(
-            text = card.rank.label,
-            modifier = Modifier.align(Alignment.BottomEnd).graphicsLayer { rotationZ = 180f },
             color = color,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold
         )
+        Text(
+            text = card.suit.symbol,
+            color = color,
+            style = MaterialTheme.typography.labelSmall
+        )
+    }
+}
+
+@Composable
+private fun BoxScope.CourtMedallion(card: CardUi) {
+    val color = if (card.suit.isRed) CardBazColors.CardRed else CardBazColors.CardBlack
+    Surface(
+        modifier = Modifier.align(Alignment.Center).fillMaxSize(0.62f),
+        shape = RoundedCornerShape(50),
+        color = CardBazColors.Gold500.copy(alpha = 0.16f),
+        border = BorderStroke(1.2.dp, CardBazColors.Gold500.copy(alpha = 0.8f))
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = card.rank.label,
+                color = CardBazColors.Gold300,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Black
+            )
+            Text(
+                text = card.suit.symbol,
+                color = color,
+                style = MaterialTheme.typography.titleMedium
+            )
+        }
+    }
+}
+
+/** Classic pip arrangements; bottom-half pips are rotated like real cards. */
+private val pipLayouts: Map<CardRank, List<Pair<Float, Float>>> = mapOf(
+    CardRank.TWO to listOf(0.5f to 0.14f, 0.5f to 0.86f),
+    CardRank.THREE to listOf(0.5f to 0.14f, 0.5f to 0.5f, 0.5f to 0.86f),
+    CardRank.FOUR to listOf(
+        0.24f to 0.14f, 0.76f to 0.14f, 0.24f to 0.86f, 0.76f to 0.86f
+    ),
+    CardRank.FIVE to listOf(
+        0.24f to 0.14f, 0.76f to 0.14f, 0.5f to 0.5f, 0.24f to 0.86f, 0.76f to 0.86f
+    ),
+    CardRank.SIX to listOf(
+        0.24f to 0.14f, 0.76f to 0.14f, 0.24f to 0.5f, 0.76f to 0.5f,
+        0.24f to 0.86f, 0.76f to 0.86f
+    ),
+    CardRank.SEVEN to listOf(
+        0.24f to 0.14f, 0.76f to 0.14f, 0.5f to 0.32f, 0.24f to 0.5f, 0.76f to 0.5f,
+        0.24f to 0.86f, 0.76f to 0.86f
+    ),
+    CardRank.EIGHT to listOf(
+        0.24f to 0.14f, 0.76f to 0.14f, 0.5f to 0.32f, 0.24f to 0.5f, 0.76f to 0.5f,
+        0.5f to 0.68f, 0.24f to 0.86f, 0.76f to 0.86f
+    ),
+    CardRank.NINE to listOf(
+        0.24f to 0.12f, 0.76f to 0.12f, 0.24f to 0.37f, 0.76f to 0.37f, 0.5f to 0.5f,
+        0.24f to 0.63f, 0.76f to 0.63f, 0.24f to 0.88f, 0.76f to 0.88f
+    ),
+    CardRank.TEN to listOf(
+        0.24f to 0.12f, 0.76f to 0.12f, 0.5f to 0.245f, 0.24f to 0.37f, 0.76f to 0.37f,
+        0.24f to 0.63f, 0.76f to 0.63f, 0.5f to 0.755f, 0.24f to 0.88f, 0.76f to 0.88f
+    )
+)
+
+@Composable
+private fun BoxScope.PipField(card: CardUi, color: Color) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val pip = minOf(maxWidth, maxHeight) * 0.24f
+        pipLayouts.getValue(card.rank).forEach { (fx, fy) ->
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .offset(x = (maxWidth - pip) * fx, y = (maxHeight - pip) * fy)
+                    .size(pip)
+                    .graphicsLayer { if (fy > 0.5f) rotationZ = 180f },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = card.suit.symbol,
+                    color = color,
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+        }
     }
 }
 

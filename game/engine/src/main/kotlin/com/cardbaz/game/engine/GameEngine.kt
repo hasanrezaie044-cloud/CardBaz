@@ -37,6 +37,7 @@ object GameEngine {
 
     fun reduce(state: GharatState, command: GharatCommand): Transition = when (command) {
         is GharatCommand.PlayCard -> playCard(state, command)
+        is GharatCommand.PlacePair -> placePair(state, command)
         is GharatCommand.StartNextRound -> startNextRound(state, command.seed)
     }
 
@@ -59,7 +60,10 @@ object GameEngine {
             collectionCounts = state.activeSeats.associateWith { state.collections[it]?.size ?: 0 },
             roundPoints = state.roundPoints,
             matchPoints = state.matchPoints,
-            captureHistory = state.captureHistory
+            captureHistory = state.captureHistory,
+            collectionTopRuns = state.activeSeats.associateWith { seat ->
+                state.collections[seat]?.topConsecutiveMatching()?.size ?: 0
+            }
         )
     }
 
@@ -81,6 +85,7 @@ object GameEngine {
         val captureOrder = otherSeatsInTurnOrder(state, command.seat)
         val matchingCollections = captureOrder.filter { owner ->
             state.rules.canCaptureCollection(command.seat, owner) &&
+                state.collections[owner]?.isTopGroupProtected != true &&
                 state.collections[owner]?.top?.rank == command.card.rank
         }
 
@@ -125,8 +130,9 @@ object GameEngine {
                 captures = captures,
                 collectedCards = block
             )
-            history = history + publicCapture
+            history = history + CaptureRecord(publicCapture)
             events += GharatEvent.CardsCaptured(publicCapture)
+            events += protectionEvents(state.collections, collections)
         }
 
         val afterPlay = state.copy(
@@ -136,6 +142,46 @@ object GameEngine {
             captureHistory = history
         )
         return advanceAfterPlay(afterPlay, events)
+    }
+
+    private fun placePair(state: GharatState, command: GharatCommand.PlacePair): Transition {
+        require(state.phase == Phase.PLAYER_TURN) { "The round is not accepting card plays." }
+        require(state.turn == command.seat) { "It is not ${command.seat}'s turn." }
+        val hand = state.hands.getValue(command.seat)
+        require(command.first in hand && command.second in hand) {
+            "Both pair cards must be in the player's hand."
+        }
+        require(command.first != command.second) { "The pair must be two distinct cards." }
+        require(command.first.rank == command.second.rank) { "A pair must share one rank." }
+
+        val ownPile = state.collections.getValue(command.seat)
+        val newPile = Pile(ownPile.cards + listOf(command.first, command.second))
+        val collections = state.collections + (command.seat to newPile)
+        val events = mutableListOf<GharatEvent>(
+            GharatEvent.PairPlaced(command.seat, listOf(command.first, command.second))
+        )
+        events += protectionEvents(state.collections, collections)
+        val afterPlay = state.copy(
+            hands = state.hands + (command.seat to (hand - command.first - command.second)),
+            collections = collections,
+            captureHistory = state.captureHistory +
+                PairRecord(command.seat, listOf(command.first, command.second))
+        )
+        return advanceAfterPlay(afterPlay, events)
+    }
+
+    /** Emits GroupProtected for piles whose top group became a locked four. */
+    private fun protectionEvents(
+        before: Map<Seat, Pile>,
+        after: Map<Seat, Pile>
+    ): List<GharatEvent> = after.keys.mapNotNull { seat ->
+        val pile = after.getValue(seat)
+        val was = before[seat]?.isTopGroupProtected == true
+        if (!was && pile.isTopGroupProtected) {
+            GharatEvent.GroupProtected(seat, pile.cards.last().rank)
+        } else {
+            null
+        }
     }
 
     private fun advanceAfterPlay(
