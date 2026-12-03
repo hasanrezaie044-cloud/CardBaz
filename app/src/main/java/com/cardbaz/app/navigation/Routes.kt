@@ -8,6 +8,7 @@ object Routes {
     const val DASHBOARD = "dashboard"
     const val SETUP = "gharat_setup"
     const val GHARAT_GAME = "gharat_game/{players}/{team}/{target}/{difficulty}/{resume}"
+    const val ONLINE = "online_soon"
     const val HISTORY = "history"
     const val PROFILE = "profile"
     const val LEADERBOARD = "leaderboard"
@@ -28,6 +29,7 @@ object Routes {
         PROFILE to "۰۵ پروفایل",
         LEADERBOARD to "۰۶ رتبه‌بندی",
         SETTINGS to "۰۷ تنظیمات",
-        TUTORIAL to "۰۸ آموزش"
+        TUTORIAL to "۰۸ آموزش",
+        ONLINE to "۰۹ آنلاین (به‌زودی)"
     )
 }

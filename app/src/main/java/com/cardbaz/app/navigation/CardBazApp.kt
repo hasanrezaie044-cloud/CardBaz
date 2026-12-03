@@ -14,6 +14,7 @@ import com.cardbaz.app.screens.DashboardScreen
 import com.cardbaz.app.screens.HistoryScreen
 import com.cardbaz.app.screens.LeaderboardScreen
 import com.cardbaz.app.screens.LoginScreen
+import com.cardbaz.app.screens.OnlineSoonScreen
 import com.cardbaz.app.screens.ProfileScreen
 import com.cardbaz.app.screens.SettingsScreen
 import com.cardbaz.app.screens.TutorialScreen
@@ -70,7 +71,7 @@ private fun AppNavHost(nav: NavHostController, startRoute: String) {
             DashboardScreen(
                 onStart = { open(Routes.SETUP) },
                 onOffline = { open(Routes.SETUP) },
-                onOnline = { open(Routes.SETUP) },
+                onOnline = { open(Routes.ONLINE) },
                 onTab = ::homeTab,
                 onSettings = { open(Routes.SETTINGS) },
                 onTutorial = { open(Routes.TUTORIAL) }
@@ -139,6 +140,9 @@ private fun AppNavHost(nav: NavHostController, startRoute: String) {
         }
         composable(Routes.TUTORIAL) {
             TutorialScreen(onBack = { nav.popBackStack() })
+        }
+        composable(Routes.ONLINE) {
+            OnlineSoonScreen(onBack = { nav.popBackStack() })
         }
     }
 }

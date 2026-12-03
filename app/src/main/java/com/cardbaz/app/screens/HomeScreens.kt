@@ -433,3 +433,34 @@ fun MatchmakingScreen(onBack: () -> Unit, onOpenTable: () -> Unit) {
         }
     }
 }
+@Composable
+fun OnlineSoonScreen(onBack: () -> Unit) {
+    CardBazScreen(title = "بازی آنلاین", onBack = onBack) {
+        Column(
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            GlassPanel(
+                modifier = Modifier.fillMaxWidth(),
+                borderColor = CardBazColors.Gold500.copy(alpha = 0.65f)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(Icons.Default.Wifi, null, tint = CardBazColors.Gold300, modifier = Modifier.size(32.dp))
+                    Spacer(Modifier.height(12.dp))
+                    Text("به‌زودی", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        text = "بازی آنلاین غارت هنوز پیاده‌سازی نشده است. فعلاً می‌توانید آفلاین با ۲ تا ۴ بازیکن و حریف هوش مصنوعی بازی کنید.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = CardBazColors.TextSecondary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+            }
+            CardBazPrimaryButton("بازگشت", onBack)
+        }
+    }
+}
