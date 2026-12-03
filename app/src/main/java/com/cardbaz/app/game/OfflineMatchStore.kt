@@ -73,8 +73,8 @@ class OfflineMatchStore(context: Context) {
         put("dealer", state.dealer.name)
         put("phase", state.phase.name)
         put("hands", JSONObject().apply { state.hands.forEach { (seat, cards) -> put(seat.name, cards.toJson()) } })
-        put("kitty", state.kitty.toJson())
-        put("buried", state.buried.toJson())
+        put("kitty", state.kitty.cardsToJson())
+        put("buried", state.buried.cardsToJson())
         put("roundSeed", state.roundSeed)
         put("turn", state.turn.name)
         put("bids", JSONArray().apply {
@@ -85,7 +85,7 @@ class OfflineMatchStore(context: Context) {
         put("currentBid", state.currentBid?.let { JSONObject().put("seat", it.seat.name).put("amount", it.amount) })
         put("trump", state.trump?.name)
         put("trickLeader", state.trickLeader.name)
-        put("currentPlays", state.currentPlays.toJson())
+        put("currentPlays", state.currentPlays.trickPlaysToJson())
         put("completedTricks", JSONArray().apply { state.completedTricks.forEach { put(writeTrick(it)) } })
         put("roundCardPoints", writeTeamMap(state.roundCardPoints))
         put("roundScoreDelta", writeTeamMap(state.roundScoreDelta))
@@ -162,7 +162,7 @@ class OfflineMatchStore(context: Context) {
     }
 
     private fun writeTrick(trick: CompletedTrick): JSONObject = JSONObject()
-        .put("plays", trick.plays.toJson())
+        .put("plays", trick.plays.trickPlaysToJson())
         .put("winner", trick.winner.name)
         .put("points", trick.points)
 
@@ -176,11 +176,11 @@ class OfflineMatchStore(context: Context) {
     private fun readHands(json: JSONObject): Map<Seat, Set<Card>> =
         Seat.entries.associateWith { seat -> json.optJSONArray(seat.name).toCards() }
 
-    private fun Collection<Card>.toJson(): JSONArray = JSONArray().also { array ->
+    private fun Collection<Card>.cardsToJson(): JSONArray = JSONArray().also { array ->
         forEach { array.put(it.rank.name).put(it.suit.name) }
     }
 
-    private fun Collection<TrickPlay>.toJson(): JSONArray = JSONArray().also { array ->
+    private fun Collection<TrickPlay>.trickPlaysToJson(): JSONArray = JSONArray().also { array ->
         forEach { play ->
             array.put(JSONObject().put("seat", play.seat.name).put("card", JSONObject().put("rank", play.card.rank.name).put("suit", play.card.suit.name)))
         }
