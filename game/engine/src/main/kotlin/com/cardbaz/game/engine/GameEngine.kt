@@ -179,7 +179,7 @@ object GameEngine {
         }
 
         val bid = state.currentBid
-        if (bid != null && consecutive >= 3) {
+        if (bid != null && consecutive >= state.profile.passesToEndBidding) {
             events += GameEvent.BiddingFinished(bid.seat, bid.amount)
             val next = state.copy(
                 phase = Phase.TRUMP_SELECTION,
@@ -305,7 +305,10 @@ object GameEngine {
         val defenderCardPoints = trickPoints.getValue(defenderTeam) +
             (if (profile.finalKittyPointsToDefenders) finalKittyPoints else 0)
 
-        val success = bidderCardPoints >= bid.amount
+        val success = when (profile.contractSuccess) {
+            ContractSuccess.AT_LEAST_BID -> bidderCardPoints >= bid.amount
+            ContractSuccess.MORE_THAN_BID -> bidderCardPoints > bid.amount
+        }
         val bidderDelta = when (profile.contractScoring) {
             ContractScoring.CARD_POINTS_OR_NEGATIVE_BID -> if (success) bidderCardPoints else -bid.amount
             ContractScoring.BID_OR_NEGATIVE_BID -> if (success) bid.amount else -bid.amount

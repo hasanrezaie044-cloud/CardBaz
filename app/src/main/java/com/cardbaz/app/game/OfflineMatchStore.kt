@@ -6,6 +6,7 @@ import com.cardbaz.game.engine.Bid
 import com.cardbaz.game.engine.Card
 import com.cardbaz.game.engine.CompletedTrick
 import com.cardbaz.game.engine.ContractScoring
+import com.cardbaz.game.engine.ContractSuccess
 import com.cardbaz.game.engine.GameState
 import com.cardbaz.game.engine.OpeningLead
 import com.cardbaz.game.engine.Phase
@@ -135,6 +136,8 @@ class OfflineMatchStore(context: Context) {
         put("openingLead", profile.openingLead.name)
         put("allPassRedeal", profile.allPassRedeal)
         put("contractScoring", profile.contractScoring.name)
+        put("contractSuccess", profile.contractSuccess.name)
+        put("passesToEndBidding", profile.passesToEndBidding)
     }
 
     private fun readProfile(json: JSONObject): RulesProfile {
@@ -157,7 +160,12 @@ class OfflineMatchStore(context: Context) {
             openingBidderOffset = json.getInt("openingBidderOffset"),
             openingLead = OpeningLead.valueOf(json.getString("openingLead")),
             allPassRedeal = json.getBoolean("allPassRedeal"),
-            contractScoring = ContractScoring.valueOf(json.getString("contractScoring"))
+            contractScoring = ContractScoring.valueOf(json.getString("contractScoring")),
+            contractSuccess = json.optString("contractSuccess")
+                .takeIf { it.isNotBlank() }
+                ?.let(ContractSuccess::valueOf)
+                ?: ContractSuccess.AT_LEAST_BID,
+            passesToEndBidding = json.optInt("passesToEndBidding", 3)
         )
     }
 

@@ -86,6 +86,16 @@ class GameEngineTest {
     }
 
     @Test
+    fun `configurable pass limit ends bidding`() {
+        val profile = RulesProfile(passesToEndBidding = 2)
+        var state = GameEngine.newMatch(profile = profile, seed = 11).state
+        state = GameEngine.reduce(state, GameCommand.PlaceBid(state.turn, 50)).state
+        state = GameEngine.reduce(state, GameCommand.Pass(state.turn)).state
+        state = GameEngine.reduce(state, GameCommand.Pass(state.turn)).state
+        assertEquals(Phase.TRUMP_SELECTION, state.phase)
+    }
+
+    @Test
     fun `three passes after a bid finish bidding`() {
         val state = bidToKitty()
         assertEquals(Phase.TRUMP_SELECTION, state.phase)

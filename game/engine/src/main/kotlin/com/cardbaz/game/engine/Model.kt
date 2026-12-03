@@ -51,6 +51,8 @@ enum class OpeningLead { BIDDER, DEALER_LEFT }
 
 enum class ContractScoring { CARD_POINTS_OR_NEGATIVE_BID, BID_OR_NEGATIVE_BID }
 
+enum class ContractSuccess { AT_LEAST_BID, MORE_THAN_BID }
+
 /**
  * Versionable local-rule profile. The defaults are the proposed base profile,
  * not a claim that every regional Iranian variant uses identical rules.
@@ -70,7 +72,9 @@ data class RulesProfile(
     val openingBidderOffset: Int = 1,
     val openingLead: OpeningLead = OpeningLead.BIDDER,
     val allPassRedeal: Boolean = true,
-    val contractScoring: ContractScoring = ContractScoring.CARD_POINTS_OR_NEGATIVE_BID
+    val contractScoring: ContractScoring = ContractScoring.CARD_POINTS_OR_NEGATIVE_BID,
+    val contractSuccess: ContractSuccess = ContractSuccess.AT_LEAST_BID,
+    val passesToEndBidding: Int = 3
 ) {
     val deckSize: Int = ranks.size * Suit.entries.size
     val handSize: Int = (deckSize - kittySize) / Seat.entries.size
@@ -84,6 +88,7 @@ data class RulesProfile(
         }
         require(minimumBid > 0 && bidStep > 0 && maximumBid >= minimumBid) { "Invalid bidding limits." }
         require(targetScore > 0 && eliminationScore < 0) { "Invalid match limits." }
+        require(passesToEndBidding in 1..Seat.entries.size) { "Invalid pass limit." }
         require(ranks.all { it in cardPoints }) { "Card-point table must cover every rank in the deck." }
     }
 
