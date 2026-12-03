@@ -670,6 +670,132 @@ private fun HumanHand(
     }
 }
 
+private data class TableAnchorSpec(
+    val center: Offset,
+    val collections: Map<Seat, Offset>,
+    val hands: Map<Seat, Offset>
+) {
+    fun resolve(width: Float, height: Float): ResolvedAnchors = ResolvedAnchors(
+        center = Offset(center.x * width, center.y * height),
+        collections = collections.mapValues { Offset(it.value.x * width, it.value.y * height) },
+        hands = hands.mapValues { Offset(it.value.x * width, it.value.y * height) }
+    )
+}
+
+private data class ResolvedAnchors(
+    val center: Offset,
+    val collections: Map<Seat, Offset>,
+    val hands: Map<Seat, Offset>
+)
+
+@Composable
+private fun rememberTableAnchors(rules: GharatRules): TableAnchorSpec =
+    remember(rules.playerCount) {
+        TableAnchorSpec(
+            center = Offset(0.5f, 0.43f),
+            collections = mapOf(
+                Seat.SOUTH to Offset(0.5f, 0.72f),
+                Seat.NORTH to Offset(0.5f, 0.24f),
+                Seat.EAST to Offset(0.78f, 0.43f),
+                Seat.WEST to Offset(0.22f, 0.43f)
+            ),
+            hands = mapOf(
+                Seat.SOUTH to Offset(0.5f, 0.90f),
+                Seat.NORTH to Offset(0.5f, 0.12f),
+                Seat.EAST to Offset(0.90f, 0.43f),
+                Seat.WEST to Offset(0.10f, 0.43f)
+            )
+        )
+    }
+
+@Composable
+private fun BoxScope.CaptureAnimationLayer(
+    events: List<GharatEvent>,
+    serial: Int,
+    anchors: ResolvedAnchors,
+    modifier: Modifier = Modifier
+) {
+    if (serial == 0) return
+    val played = events.filterIsInstance<GharatEvent.CardPlayed>().lastOrNull()
+    val capture = events.filterIsInstance<GharatEvent.CardsCaptured>().lastOrNull()?.capture
+    if (played == null && capture == null) return
+
+    val progress = remember(serial) { Animatable(0f) }
+    LaunchedEffect(serial) {
+        progress.snapTo(0f)
+        progress.animateTo(
+            1f,
+            animationSpec = tween(
+                durationMillis = if (capture != null) {
+                    GharatMotion.CAPTURE_MS.toInt()
+                } else {
+                    GharatMotion.PLAY_MS.toInt()
+                },
+                easing = FastOutSlowInEasing
+            )
+        )
+    }
+
+    Box(modifier) {
+        if (played != null) {
+            val start = anchors.hands[played.seat] ?: anchors.center
+            val end = if (capture != null) {
+                anchors.collections[played.seat] ?: anchors.center
+            } else {
+                anchors.center
+            }
+            FlyingCard(card = played.card, start = start, end = end, progress = progress.value)
+        }
+        if (capture != null) {
+            val destination = anchors.collections[capture.capturer] ?: anchors.center
+            capture.captures.forEach { captured ->
+                val start = when (val source = captured.source) {
+                    CaptureSource.Center -> anchors.center
+                    is CaptureSource.Collection -> anchors.collections[source.owner] ?: anchors.center
+                }
+                captured.cards.take(8).forEachIndexed { index, card ->
+                    FlyingCard(
+                        card = card,
+                        start = start + Offset(index * 2f, -index * 2f),
+                        end = destination,
+                        progress = progress.value
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FlyingCard(
+    card: Card,
+    start: Offset,
+    end: Offset,
+    progress: Float
+) {
+    if (progress >= 1f) return
+    val t = progress.coerceIn(0f, 1f)
+    val arc = sin(PI * t).toFloat() * 90f
+    val x = start.x + (end.x - start.x) * t
+    val y = start.y + (end.y - start.y) * t - arc
+    PlayingCard(
+        card = card.toUi(),
+        width = 48.dp,
+        height = 70.dp,
+        modifier = Modifier
+            .offset {
+                IntOffset(
+                    (x - 48f).roundToInt(),
+                    (y - 70f).roundToInt()
+                )
+            }
+            .graphicsLayer {
+                alpha = 0.96f
+                rotationZ = (1f - t) * -8f
+            }
+    )
+}
+
 @Composable
 private fun RoundReportDialog(
     game: GharatState,
