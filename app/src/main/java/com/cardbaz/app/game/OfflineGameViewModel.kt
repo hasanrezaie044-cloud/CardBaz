@@ -71,7 +71,11 @@ class OfflineGameViewModel(
             phase == Phase.KITTY_EXCHANGE || phase == Phase.TRICK_PLAY
         if (activeTurn && current.game.turn != current.humanSeat) return
 
-        val transition = GameEngine.reduce(current.game, command)
+        val transition = runCatching { GameEngine.reduce(current.game, command) }
+            .getOrElse {
+                _state.value = current.copy(message = "این حرکت در وضعیت فعلی مجاز نیست")
+                return
+            }
         _state.value = current.copy(
             game = transition.state,
             message = eventMessage(transition.events.lastOrNull()),
@@ -145,6 +149,7 @@ class OfflineGameViewModel(
                     else -> null
                 }
             }
+            if (expectedSession != session) return@launch
             if (command != null) {
                 val transition = GameEngine.reduce(current, command)
                 _state.value = _state.value.copy(

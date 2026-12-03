@@ -225,6 +225,22 @@ class GameEngineTest {
     }
 
     @Test
+    fun `strict contract success requires more than the bid`() {
+        val matchingSeed = (1L..200L).firstOrNull { seed ->
+            val played = playRound(stateAtTrickPlay(seed))
+            val bidderTeam = requireNotNull(played.currentBid).seat.team()
+            played.roundCardPoints[bidderTeam] == played.currentBid?.amount
+        }
+        assertTrue(matchingSeed != null, "No deterministic fixture reached the exact bid.")
+
+        val base = stateAtTrickPlay(requireNotNull(matchingSeed))
+        val strictProfile = base.profile.copy(contractSuccess = ContractSuccess.MORE_THAN_BID)
+        val strict = playRound(base.copy(profile = strictProfile))
+        val bidderTeam = requireNotNull(strict.currentBid).seat.team()
+        assertEquals(-requireNotNull(strict.currentBid).amount, strict.roundScoreDelta[bidderTeam])
+    }
+
+    @Test
     fun `reaching target score wins the match`() {
         val base = stateAtTrickPlay(seed = 77).copy(
             matchScore = mapOf(Team.NORTH_SOUTH to 400, Team.EAST_WEST to 50),

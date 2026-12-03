@@ -258,18 +258,18 @@ private fun ScorePill(label: String, score: Int) {
 @Composable
 private fun ActualTrick(game: GameState) {
     Box(Modifier.size(184.dp, 132.dp), contentAlignment = Alignment.Center) {
-        val alignments = listOf(
-            Alignment.TopCenter,
-            Alignment.CenterStart,
-            Alignment.CenterEnd,
-            Alignment.BottomCenter
-        )
-        game.currentPlays.forEachIndexed { index, play ->
+        game.currentPlays.forEach { play ->
+            val alignment = when (play.seat) {
+                Seat.NORTH -> Alignment.TopCenter
+                Seat.WEST -> Alignment.CenterStart
+                Seat.EAST -> Alignment.CenterEnd
+                Seat.SOUTH -> Alignment.BottomCenter
+            }
             PlayingCard(
                 card = play.card.toUi(),
                 width = 48.dp,
                 height = 70.dp,
-                modifier = Modifier.align(alignments[index])
+                modifier = Modifier.align(alignment)
             )
         }
     }
@@ -309,29 +309,43 @@ private fun BiddingControls(game: GameState, onBid: (Int) -> Unit, onPass: () ->
     }
     GlassPanel(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
         Text("پیشنهاد شما", style = MaterialTheme.typography.titleMedium)
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            StepButton("−") {
-                val previous = allowed.lastOrNull { it < bid }
-                if (previous != null) bid = previous
+        if (allowed.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                StepButton("−") {
+                    val previous = allowed.lastOrNull { it < bid }
+                    if (previous != null) bid = previous
+                }
+                Text(
+                    bid.fa(),
+                    modifier = Modifier.width(104.dp),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.displayMedium,
+                    color = CardBazColors.Gold300
+                )
+                StepButton("+") {
+                    val next = allowed.firstOrNull { it > bid }
+                    if (next != null) bid = next
+                }
             }
+        } else {
             Text(
-                bid.fa(),
-                modifier = Modifier.width(104.dp),
+                "بالاترین پیشنهاد ثبت شده و فقط پاس ممکن است.",
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                 textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.displayMedium,
-                color = CardBazColors.Gold300
+                color = CardBazColors.TextSecondary
             )
-            StepButton("+") {
-                val next = allowed.firstOrNull { it > bid }
-                if (next != null) bid = next
-            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            CardBazPrimaryButton("ثبت پیشنهاد", { onBid(bid) }, Modifier.weight(1f))
+            CardBazPrimaryButton(
+                "ثبت پیشنهاد",
+                { onBid(bid) },
+                Modifier.weight(1f),
+                enabled = allowed.isNotEmpty()
+            )
             CardBazSecondaryButton("پاس", onPass, Modifier.weight(1f))
         }
     }
