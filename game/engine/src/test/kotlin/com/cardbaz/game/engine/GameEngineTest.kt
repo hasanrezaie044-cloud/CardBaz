@@ -215,7 +215,7 @@ class GameEngineTest {
             state = playRound(state)
             rounds++
             if (state.phase == Phase.ROUND_SCORING) {
-                state = GameEngine.reduce(state, GameCommand.StartRound(seed = 31415 + rounds)).state
+                state = GameEngine.reduce(state, GameCommand.StartRound(seed = 31415L + rounds)).state
             }
         }
         assertEquals(Phase.MATCH_FINISHED, state.phase)
