@@ -4,382 +4,288 @@ import kotlin.random.Random
 
 object GameEngine {
 
-    fun newMatch(
-        profile: RulesProfile = RulesProfile(),
-        seed: Long,
-        dealer: Seat = Seat.SOUTH
-    ): Transition {
-        val initial = GameState(profile = profile, dealer = dealer)
-        return startRound(initial, seed, dealer, emptyList())
-    }
-
-    fun reduce(state: GameState, command: GameCommand): Transition = when (command) {
-        is GameCommand.StartRound -> startNextRound(state, command)
-        is GameCommand.PlaceBid -> placeBid(state, command)
-        is GameCommand.Pass -> pass(state, command)
-        is GameCommand.SelectTrump -> selectTrump(state, command)
-        is GameCommand.DiscardKitty -> discardKitty(state, command)
-        is GameCommand.PlayCard -> playCard(state, command)
-    }
-
-    fun legalCards(state: GameState, seat: Seat): Set<Card> {
-        if (state.phase != Phase.TRICK_PLAY || state.turn != seat) return emptySet()
-        val hand = state.hands[seat].orEmpty()
-        val leadSuit = state.currentPlays.firstOrNull()?.card?.suit ?: return hand
-        val suited = hand.filter { it.suit == leadSuit }.toSet()
-        return if (suited.isNotEmpty()) suited else hand
-    }
-
-    fun allowedBids(state: GameState, seat: Seat): List<Int> {
-        if (state.phase != Phase.BIDDING || state.turn != seat) return emptyList()
-        val first = state.currentBid?.let { it.amount + state.profile.bidStep }
-            ?: state.profile.minimumBid
-        return generateSequence(first) { it + state.profile.bidStep }
-            .takeWhile { it <= state.profile.maximumBid }
-            .toList()
-    }
-
-    fun observation(state: GameState, seat: Seat): PlayerObservation {
-        val isBidder = state.currentBid?.seat == seat
-        return PlayerObservation(
-            seat = seat,
-            profile = state.profile,
-            hand = state.hands[seat].orEmpty(),
-            phase = state.phase,
-            dealer = state.dealer,
-            turn = state.turn,
-            matchScore = state.matchScore,
-            bids = state.bids,
-            currentBid = state.currentBid,
-            trump = state.trump,
-            currentPlays = state.currentPlays,
-            completedTricks = state.completedTricks,
-            legalCards = legalCards(state, seat),
-            playerCardCounts = Seat.entries.associateWith { state.hands[it]?.size ?: 0 },
-            kittyCardsVisibleToPlayer = if (
-                isBidder && state.phase == Phase.KITTY_EXCHANGE
-            ) {
-                state.kitty
-            } else {
-                emptySet()
-            }
-        )
-    }
-
-    fun trickWinner(plays: List<TrickPlay>, trump: Suit?): Seat {
-        require(plays.isNotEmpty()) { "A trick needs at least one card." }
-        val leadSuit = plays.first().card.suit
-        val trumpPlays = if (trump == null) emptyList() else plays.filter { it.card.suit == trump }
-        val candidates = if (trumpPlays.isNotEmpty()) {
-            trumpPlays
-        } else {
-            plays.filter { it.card.suit == leadSuit }
-        }
-        return candidates.maxBy { it.card.rank.power }.seat
-    }
-
-    private fun startNextRound(state: GameState, command: GameCommand.StartRound): Transition {
-        require(state.phase == Phase.ROUND_SCORING) { "A new round can only follow round scoring." }
-        val nextDealer = command.dealer ?: if (state.hands.isEmpty()) state.dealer else state.dealer.next()
-        return startRound(state, command.seed, nextDealer, emptyList())
-    }
-
-    private fun startRound(
-        state: GameState,
-        seed: Long,
-        dealer: Seat,
-        priorEvents: List<GameEvent>
-    ): Transition {
-        val profile = state.profile
-        val deck = Suit.entries.flatMap { suit ->
-            profile.ranks.map { rank -> Card(rank, suit) }
-        }.shuffled(Random(seed))
-
-        var cursor = 0
-        val hands = mutableMapOf<Seat, Set<Card>>()
-        for (seat in Seat.entries) {
-            hands[seat] = deck.subList(cursor, cursor + profile.handSize).toSet()
-            cursor += profile.handSize
-        }
-        val kitty = deck.subList(cursor, cursor + profile.kittySize).toSet()
-        check(hands.values.sumOf { it.size } + kitty.size == profile.deckSize)
-
-        val firstBidder = offsetSeat(dealer, profile.openingBidderOffset)
-        val events = priorEvents + GameEvent.RoundStarted(dealer, seed)
-        val next = state.copy(
+    fun newMatch(rules: GharatRules = GharatRules(), seed: Long): Transition {
+        val active = rules.activeSeats
+        val dealer = active[Random(seed xor 0x44EELL).nextInt(active.size)]
+        val firstPlayer = rules.nextSeat(dealer)
+        val deck = standardDeck().shuffled(Random(seed))
+        val center = Pile(deck.take(rules.initialCenterCards))
+        val remaining = deck.drop(rules.initialCenterCards)
+        val (hands, stock) = deal(remaining, active, rules.handSize, firstPlayer)
+        val state = GharatState(
+            rules = rules,
+            phase = Phase.PLAYER_TURN,
+            round = 1,
             dealer = dealer,
-            phase = Phase.BIDDING,
+            firstPlayer = firstPlayer,
+            turn = firstPlayer,
+            stock = stock,
+            center = center,
             hands = hands,
-            kitty = kitty,
-            buried = emptySet(),
-            roundSeed = seed,
-            turn = firstBidder,
-            bids = emptyList(),
-            passedSeats = emptySet(),
-            consecutivePasses = 0,
-            currentBid = null,
-            trump = null,
-            trickLeader = firstBidder,
-            currentPlays = emptyList(),
-            completedTricks = emptyList(),
-            roundCardPoints = emptyMap(),
-            roundScoreDelta = emptyMap(),
+            collections = active.associateWith { Pile() },
+            roundPoints = emptyMap(),
+            matchPoints = active.associateWith { 0 },
             winner = null,
-            eventLog = state.eventLog + events
+            captureHistory = emptyList()
         )
-        return Transition(next, events)
+        val events = listOf(
+            GharatEvent.RoundStarted(1, dealer, firstPlayer, center.top),
+            GharatEvent.CardsDealt(active.associateWith { rules.handSize })
+        )
+        return Transition(state, events)
     }
 
-    private fun placeBid(state: GameState, command: GameCommand.PlaceBid): Transition {
-        require(state.phase == Phase.BIDDING) { "Bidding is not active." }
-        require(state.turn == command.seat) { "It is not ${command.seat}'s turn." }
-        val profile = state.profile
-        val minimum = state.currentBid?.let { it.amount + profile.bidStep } ?: profile.minimumBid
-        require(command.amount in minimum..profile.maximumBid) { "Bid is outside the allowed range." }
-        require((command.amount - profile.minimumBid) % profile.bidStep == 0) {
-            "Bid must follow the configured step."
-        }
-        val bid = Bid(command.seat, command.amount)
-        val events = listOf(GameEvent.BidPlaced(command.seat, command.amount))
-        val next = state.copy(
-            bids = state.bids + bid,
-            currentBid = bid,
-            consecutivePasses = 0,
-            turn = command.seat.next(),
-            eventLog = state.eventLog + events
-        )
-        return Transition(next, events)
+    fun reduce(state: GharatState, command: GharatCommand): Transition = when (command) {
+        is GharatCommand.PlayCard -> playCard(state, command)
+        is GharatCommand.StartNextRound -> startNextRound(state, command.seed)
     }
 
-    private fun pass(state: GameState, command: GameCommand.Pass): Transition {
-        require(state.phase == Phase.BIDDING) { "Bidding is not active." }
-        require(state.turn == command.seat) { "It is not ${command.seat}'s turn." }
-        val passedSeats = state.passedSeats + command.seat
-        val consecutive = state.consecutivePasses + 1
-        val events = mutableListOf<GameEvent>(GameEvent.PlayerPassed(command.seat))
+    fun observation(state: GharatState, seat: Seat): GharatObservation {
+        require(seat in state.activeSeats) { "$seat is not active in this game." }
+        return GharatObservation(
+            seat = seat,
+            rules = state.rules,
+            phase = state.phase,
+            round = state.round,
+            dealer = state.dealer,
+            firstPlayer = state.firstPlayer,
+            turn = state.turn,
+            hand = state.hands[seat].orEmpty(),
+            handCounts = state.activeSeats.associateWith { state.hands[it]?.size ?: 0 },
+            stockCount = state.stock.size,
+            centerTop = state.center.top,
+            centerCount = state.center.size,
+            collectionTops = state.activeSeats.associateWith { state.collections[it]?.top },
+            collectionCounts = state.activeSeats.associateWith { state.collections[it]?.size ?: 0 },
+            roundPoints = state.roundPoints,
+            matchPoints = state.matchPoints,
+            captureHistory = state.captureHistory
+        )
+    }
 
-        if (state.currentBid == null && passedSeats.size == Seat.entries.size) {
-            events += GameEvent.AllPlayersPassed(state.dealer)
-            if (state.profile.allPassRedeal) {
-                val nextDealer = state.dealer.next()
-                return startRound(
-                    state.copy(dealer = nextDealer),
-                    state.roundSeed + 1,
-                    nextDealer,
-                    events
-                )
-            }
-            val next = state.copy(
-                phase = Phase.ROUND_SCORING,
-                passedSeats = passedSeats,
-                consecutivePasses = consecutive,
-                eventLog = state.eventLog + events
-            )
-            return Transition(next, events)
+    fun legalCards(state: GharatState, seat: Seat): List<Card> =
+        if (state.phase == Phase.PLAYER_TURN && state.turn == seat) {
+            state.hands[seat].orEmpty()
+        } else {
+            emptyList()
         }
 
-        val bid = state.currentBid
-        if (bid != null && consecutive >= state.profile.passesToEndBidding) {
-            events += GameEvent.BiddingFinished(bid.seat, bid.amount)
-            val next = state.copy(
-                phase = Phase.TRUMP_SELECTION,
-                turn = bid.seat,
-                passedSeats = passedSeats,
-                consecutivePasses = consecutive,
-                eventLog = state.eventLog + events
-            )
-            return Transition(next, events)
-        }
-
-        val next = state.copy(
-            turn = command.seat.next(),
-            passedSeats = passedSeats,
-            consecutivePasses = consecutive,
-            eventLog = state.eventLog + events
-        )
-        return Transition(next, events)
-    }
-
-    private fun selectTrump(state: GameState, command: GameCommand.SelectTrump): Transition {
-        require(state.phase == Phase.TRUMP_SELECTION) { "Trump selection is not active." }
-        val bid = requireNotNull(state.currentBid) { "There is no winning bid." }
-        require(command.seat == bid.seat) { "Only the winning bidder can select trump." }
-        val bidderHand = state.hands.getValue(command.seat)
-        val events = listOf(GameEvent.TrumpSelected(command.seat, command.suit))
-        val next = state.copy(
-            phase = Phase.KITTY_EXCHANGE,
-            trump = command.suit,
-            turn = command.seat,
-            hands = state.hands + (command.seat to (bidderHand + state.kitty)),
-            eventLog = state.eventLog + events
-        )
-        return Transition(next, events)
-    }
-
-    private fun discardKitty(state: GameState, command: GameCommand.DiscardKitty): Transition {
-        require(state.phase == Phase.KITTY_EXCHANGE) { "Kitty exchange is not active." }
-        val bid = requireNotNull(state.currentBid) { "There is no winning bid." }
-        require(command.seat == bid.seat) { "Only the winning bidder can exchange the kitty." }
-        require(command.cards.size == state.profile.kittySize) { "Exactly ${state.profile.kittySize} cards are required." }
-        val hand = state.hands.getValue(command.seat)
-        require(hand.containsAll(command.cards)) { "Discarded cards must belong to the bidder." }
-        val remaining = hand - command.cards
-        require(remaining.size == state.profile.handSize) { "The bidder must return to the configured hand size." }
-        val leader = when (state.profile.openingLead) {
-            OpeningLead.BIDDER -> command.seat
-            OpeningLead.DEALER_LEFT -> offsetSeat(state.dealer, state.profile.openingBidderOffset)
-        }
-        val events = listOf(GameEvent.KittyExchanged(command.seat, command.cards.size))
-        val next = state.copy(
-            phase = Phase.TRICK_PLAY,
-            hands = state.hands + (command.seat to remaining),
-            buried = command.cards,
-            turn = leader,
-            trickLeader = leader,
-            currentPlays = emptyList(),
-            eventLog = state.eventLog + events
-        )
-        return Transition(next, events)
-    }
-
-    private fun playCard(state: GameState, command: GameCommand.PlayCard): Transition {
-        require(state.phase == Phase.TRICK_PLAY) { "Trick play is not active." }
+    private fun playCard(state: GharatState, command: GharatCommand.PlayCard): Transition {
+        require(state.phase == Phase.PLAYER_TURN) { "The round is not accepting card plays." }
         require(state.turn == command.seat) { "It is not ${command.seat}'s turn." }
         val hand = state.hands.getValue(command.seat)
         require(command.card in hand) { "The selected card is not in the player's hand." }
-        val leadSuit = state.currentPlays.firstOrNull()?.card?.suit
-        if (leadSuit != null) {
-            val hasLead = hand.any { it.suit == leadSuit }
-            require(!hasLead || command.card.suit == leadSuit) { "The player must follow the lead suit." }
+
+        val remainingHand = hand - command.card
+        val centerMatches = state.center.top?.rank == command.card.rank
+        val captureOrder = otherSeatsInTurnOrder(state, command.seat)
+        val matchingCollections = captureOrder.filter { owner ->
+            state.rules.canCaptureCollection(command.seat, owner) &&
+                state.collections[owner]?.top?.rank == command.card.rank
         }
 
-        val plays = state.currentPlays + TrickPlay(command.seat, command.card)
-        val events = mutableListOf<GameEvent>(GameEvent.CardPlayed(command.seat, command.card))
-        val hands = state.hands + (command.seat to (hand - command.card))
-
-        if (plays.size < Seat.entries.size) {
-            val next = state.copy(
-                hands = hands,
-                currentPlays = plays,
-                turn = command.seat.next(),
-                eventLog = state.eventLog + events
-            )
-            return Transition(next, events)
-        }
-
-        val winner = trickWinner(plays, state.trump)
-        val points = plays.sumOf { state.profile.cardPoints.getValue(it.card.rank) }
-        val completed = CompletedTrick(plays, winner, points)
-        val completedTricks = state.completedTricks + completed
-        events += GameEvent.TrickCompleted(winner, points)
-
-        val trickState = state.copy(
-            hands = hands,
-            currentPlays = emptyList(),
-            completedTricks = completedTricks,
-            trickLeader = winner,
-            turn = winner
+        val events = mutableListOf<GharatEvent>(
+            GharatEvent.CardPlayed(command.seat, command.card)
         )
-        if (completedTricks.size == state.profile.handSize) {
-            return scoreRound(trickState, events)
-        }
+        var center = state.center
+        var collections = state.collections
+        var history = state.captureHistory
 
-        val next = trickState.copy(eventLog = state.eventLog + events)
-        return Transition(next, events)
-    }
-
-    private fun scoreRound(state: GameState, priorEvents: List<GameEvent>): Transition {
-        val profile = state.profile
-        val bid = requireNotNull(state.currentBid)
-        val bidderTeam = bid.seat.team()
-        val defenderTeam = bidderTeam.other()
-
-        val trickPoints = Team.entries.associateWith { team ->
-            state.completedTricks.filter { it.winner.team() == team }.sumOf { it.points }
-        }
-        // The original kitty is mixed into the bidder's hand. Only the final
-        // kitty (the four buried discards) is scored separately.
-        val finalKittyPoints = state.buried.sumOf { profile.cardPoints.getValue(it.rank) }
-        val bidderCardPoints = trickPoints.getValue(bidderTeam) +
-            (if (profile.finalKittyPointsToDefenders) 0 else finalKittyPoints)
-        val defenderCardPoints = trickPoints.getValue(defenderTeam) +
-            (if (profile.finalKittyPointsToDefenders) finalKittyPoints else 0)
-
-        val success = when (profile.contractSuccess) {
-            ContractSuccess.AT_LEAST_BID -> bidderCardPoints >= bid.amount
-            ContractSuccess.MORE_THAN_BID -> bidderCardPoints > bid.amount
-        }
-        val bidderDelta = when (profile.contractScoring) {
-            ContractScoring.CARD_POINTS_OR_NEGATIVE_BID -> if (success) bidderCardPoints else -bid.amount
-            ContractScoring.BID_OR_NEGATIVE_BID -> if (success) bid.amount else -bid.amount
-        }
-        val scoreDelta = mapOf(
-            bidderTeam to bidderDelta,
-            defenderTeam to defenderCardPoints
-        )
-        // Kotlin's Map.plus replaces values; match scores must be added numerically.
-        val matchScore = Team.entries.associateWith { team ->
-            state.matchScore.getValue(team) + (scoreDelta[team] ?: 0)
-        }
-        val winner = determineWinner(matchScore, profile, bidderTeam)
-        val phase = if (winner == null) Phase.ROUND_SCORING else Phase.MATCH_FINISHED
-        val events = priorEvents + buildList {
-            add(
-                GameEvent.RoundCompleted(
-                    cardPoints = mapOf(
-                        bidderTeam to bidderCardPoints,
-                        defenderTeam to defenderCardPoints
-                    ),
-                    scoreDelta = scoreDelta,
-                    matchScore = matchScore
+        if (!centerMatches && matchingCollections.isEmpty()) {
+            center = Pile(center.cards + command.card)
+            events += GharatEvent.CardPlacedOnTable(command.seat, command.card)
+        } else {
+            val captures = mutableListOf<CapturedCards>()
+            if (centerMatches) {
+                val cards = center.topConsecutiveMatching()
+                center = center.removeTopConsecutiveMatching()
+                captures += CapturedCards(CaptureSource.Center, cards)
+            }
+            for (owner in matchingCollections) {
+                val pile = collections.getValue(owner)
+                captures += CapturedCards(
+                    CaptureSource.Collection(owner),
+                    pile.topConsecutiveMatching()
                 )
+                collections = collections + (owner to pile.removeTopConsecutiveMatching())
+            }
+            val capturedCards = captures.flatMap { it.cards }
+            val block = if (state.rules.playedCardOnTop) {
+                capturedCards + command.card
+            } else {
+                listOf(command.card) + capturedCards
+            }
+            val ownPile = collections.getValue(command.seat)
+            collections = collections + (
+                command.seat to Pile(ownPile.cards + block)
+                )
+            val publicCapture = PublicCapture(
+                capturer = command.seat,
+                playedCard = command.card,
+                captures = captures,
+                collectedCards = block
             )
-            if (winner != null) add(GameEvent.MatchFinished(winner))
+            history = history + publicCapture
+            events += GharatEvent.CardsCaptured(publicCapture)
         }
-        val next = state.copy(
-            phase = phase,
-            matchScore = matchScore,
-            roundCardPoints = mapOf(
-                bidderTeam to bidderCardPoints,
-                defenderTeam to defenderCardPoints
+
+        val afterPlay = state.copy(
+            center = center,
+            hands = state.hands + (command.seat to remainingHand),
+            collections = collections,
+            captureHistory = history
+        )
+        return advanceAfterPlay(afterPlay, events)
+    }
+
+    private fun advanceAfterPlay(
+        state: GharatState,
+        priorEvents: MutableList<GharatEvent>
+    ): Transition {
+        val nextTurn = state.rules.nextSeat(state.turn)
+        val allHandsEmpty = state.activeSeats.all { state.hands[it].isNullOrEmpty() }
+        if (!allHandsEmpty) {
+            return Transition(state.copy(turn = nextTurn), priorEvents)
+        }
+
+        if (state.stock.isNotEmpty()) {
+            val batchSize = state.activeSeats.size * state.rules.handSize
+            require(state.stock.size >= batchSize) {
+                "The remaining stock cannot complete another equal deal."
+            }
+            val (hands, stock) = deal(
+                state.stock,
+                state.activeSeats,
+                state.rules.handSize,
+                state.firstPlayer
+            )
+            val events = priorEvents + GharatEvent.CardsDealt(
+                state.activeSeats.associateWith { state.rules.handSize }
+            )
+            return Transition(
+                state.copy(
+                    hands = hands,
+                    stock = stock,
+                    turn = nextTurn
+                ),
+                events
+            )
+        }
+
+        return scoreRound(state, priorEvents)
+    }
+
+    private fun scoreRound(
+        state: GharatState,
+        priorEvents: MutableList<GharatEvent>
+    ): Transition {
+        val roundPoints = state.activeSeats.associateWith { seat ->
+            state.collections.getValue(seat).cards.sumOf { card ->
+                state.rules.cardPoints.getValue(card.rank)
+            }
+        }
+        val scoreDelta = if (state.rules.teamMode) {
+            val teamPoints = Team.entries.associateWith { team ->
+                state.activeSeats
+                    .filter { state.rules.teamOf(it) == team }
+                    .sumOf { roundPoints.getValue(it) }
+            }
+            state.activeSeats.associateWith { seat ->
+                teamPoints.getValue(state.rules.teamOf(seat))
+            }
+        } else {
+            roundPoints
+        }
+        val matchPoints = state.activeSeats.associateWith { seat ->
+            state.matchPoints.getValue(seat) + scoreDelta.getValue(seat)
+        }
+        val winners = determineWinners(matchPoints, state.rules)
+        val phase = if (winners == null) Phase.ROUND_OVER else Phase.MATCH_OVER
+        val events = priorEvents + buildList {
+            add(GharatEvent.RoundScored(roundPoints, matchPoints))
+            if (winners != null) add(GharatEvent.MatchFinished(winners))
+        }
+        return Transition(
+            state.copy(
+                phase = phase,
+                roundPoints = roundPoints,
+                matchPoints = matchPoints,
+                winner = winners,
+                turn = state.turn
             ),
-            roundScoreDelta = scoreDelta,
-            winner = winner,
-            eventLog = state.eventLog + events
+            events
+        )
+    }
+
+    private fun determineWinners(scores: Map<Seat, Int>, rules: GharatRules): Set<Seat>? {
+        val competitors: List<Set<Seat>> = if (rules.teamMode) {
+            Team.entries.map { team ->
+                rules.activeSeats.filter { rules.teamOf(it) == team }.toSet()
+            }
+        } else {
+            rules.activeSeats.map { setOf(it) }
+        }
+        val totals = competitors.associateWith { seats -> scores.getValue(seats.first()) }
+        val highest = totals.values.maxOrNull() ?: return null
+        val leaders = totals.filterValues { it == highest }
+        if (highest < rules.targetScore || leaders.size != 1) return null
+        return leaders.keys.first()
+    }
+
+    private fun startNextRound(state: GharatState, seed: Long): Transition {
+        require(state.phase == Phase.ROUND_OVER) { "The next round can only follow scoring." }
+        val dealer = state.rules.nextSeat(state.dealer)
+        val firstPlayer = state.rules.nextSeat(dealer)
+        val deck = standardDeck().shuffled(Random(seed))
+        val center = Pile(deck.take(state.rules.initialCenterCards))
+        val (hands, stock) = deal(
+            deck.drop(state.rules.initialCenterCards),
+            state.activeSeats,
+            state.rules.handSize,
+            firstPlayer
+        )
+        val next = state.copy(
+            phase = Phase.PLAYER_TURN,
+            round = state.round + 1,
+            dealer = dealer,
+            firstPlayer = firstPlayer,
+            turn = firstPlayer,
+            stock = stock,
+            center = center,
+            hands = hands,
+            collections = state.activeSeats.associateWith { Pile() },
+            roundPoints = emptyMap(),
+            winner = null,
+            captureHistory = emptyList()
+        )
+        val events = listOf(
+            GharatEvent.RoundStarted(next.round, dealer, firstPlayer, center.top),
+            GharatEvent.CardsDealt(state.activeSeats.associateWith { state.rules.handSize })
         )
         return Transition(next, events)
     }
 
-    private fun determineWinner(score: Map<Team, Int>, profile: RulesProfile, bidder: Team): Team? {
-        val northSouth = score.getValue(Team.NORTH_SOUTH)
-        val eastWest = score.getValue(Team.EAST_WEST)
-        val northWon = northSouth >= profile.targetScore
-        val eastWon = eastWest >= profile.targetScore
-        val northEliminated = northSouth <= profile.eliminationScore
-        val eastEliminated = eastWest <= profile.eliminationScore
-        return when {
-            // Reaching the negative limit loses the match; it is not a victory.
-            northEliminated && eastEliminated -> when {
-                northSouth == eastWest -> bidder.other()
-                northSouth > eastWest -> Team.NORTH_SOUTH
-                else -> Team.EAST_WEST
+    private fun deal(
+        deck: List<Card>,
+        seats: List<Seat>,
+        handSize: Int,
+        firstPlayer: Seat
+    ): Pair<Map<Seat, List<Card>>, List<Card>> {
+        val firstIndex = seats.indexOf(firstPlayer).coerceAtLeast(0)
+        val order = seats.drop(firstIndex) + seats.take(firstIndex)
+        val hands = seats.associateWith { mutableListOf<Card>() }.toMutableMap()
+        var cursor = 0
+        repeat(handSize) {
+            for (seat in order) {
+                hands.getValue(seat).add(deck[cursor])
+                cursor++
             }
-            northEliminated -> Team.EAST_WEST
-            eastEliminated -> Team.NORTH_SOUTH
-            northWon && eastWon -> when {
-                northSouth == eastWest -> bidder
-                northSouth > eastWest -> Team.NORTH_SOUTH
-                else -> Team.EAST_WEST
-            }
-            northWon -> Team.NORTH_SOUTH
-            eastWon -> Team.EAST_WEST
-            else -> null
         }
+        return hands.mapValues { it.value.toList() } to deck.drop(cursor)
     }
 
-    private fun offsetSeat(seat: Seat, offset: Int): Seat {
-        var result = seat
-        repeat(offset) { result = result.next() }
-        return result
-    }
+    private fun otherSeatsInTurnOrder(state: GharatState, seat: Seat): List<Seat> =
+        generateSequence(state.rules.nextSeat(seat)) { state.rules.nextSeat(it) }
+            .take(state.activeSeats.size - 1)
+            .toList()
 }

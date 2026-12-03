@@ -1,0 +1,53 @@
+name: Gharat JVM Tests
+
+on:
+  push:
+    branches:
+      - "arena/cc056a13-cardbaz"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Android SDK
+        run: |
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "${SDKMANAGER}" ]; then SDKMANAGER="$(command -v sdkmanager)"; fi
+          yes | "${SDKMANAGER}" --licenses >/dev/null || true
+          "${SDKMANAGER}" "platforms;android-36" "build-tools;36.0.0" >/dev/null
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run Ghârat tests
+        run: |
+          set -o pipefail
+          ./gradlew :game:engine:test :game:ai:test --stacktrace 2>&1 | tee /tmp/gharat-tests.log
+      - name: Publish failure log
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          log = Path('/tmp/gharat-tests.log')
+          text = log.read_text(errors='replace') if log.exists() else 'No test log.'
+          Path('/tmp/gharat-issue.md').write_text('```text\n' + text[-55000:] + '\n```')
+          PY
+          gh issue create --title "Ghârat test diagnostic ${{ github.run_id }}" --body-file /tmp/gharat-issue.md
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gharat-test-reports
+          path: |
+            game/engine/build/reports/tests/test
+            game/ai/build/reports/tests/test
+          if-no-files-found: ignore

@@ -4,291 +4,418 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class GameEngineTest {
 
-    private fun bidToKitty(seed: Long = 42L): GameState {
-        var state = GameEngine.newMatch(seed = seed).state
-        state = GameEngine.reduce(state, GameCommand.PlaceBid(Seat.WEST, 50)).state
-        state = GameEngine.reduce(state, GameCommand.Pass(Seat.NORTH)).state
-        state = GameEngine.reduce(state, GameCommand.Pass(Seat.EAST)).state
-        state = GameEngine.reduce(state, GameCommand.Pass(Seat.SOUTH)).state
-        return state
+    private fun card(rank: Rank, suit: Suit = Suit.CLUBS) = Card(rank, suit)
+
+    private fun baseState(
+        rules: GharatRules = GharatRules(),
+        turn: Seat = Seat.SOUTH,
+        center: Pile = Pile(),
+        hands: Map<Seat, List<Card>> = emptyMap(),
+        collections: Map<Seat, Pile> = emptyMap(),
+        stock: List<Card> = emptyList(),
+        matchPoints: Map<Seat, Int> = rules.activeSeats.associateWith { 0 }
+    ) = GharatState(
+        rules = rules,
+        phase = Phase.PLAYER_TURN,
+        round = 1,
+        dealer = Seat.SOUTH,
+        firstPlayer = Seat.SOUTH,
+        turn = turn,
+        stock = stock,
+        center = center,
+        hands = hands,
+        collections = collections,
+        roundPoints = emptyMap(),
+        matchPoints = matchPoints
+    )
+
+    @Test
+    fun `standard deck has fifty two unique cards and 380 points`() {
+        val deck = standardDeck()
+        assertEquals(52, deck.size)
+        assertEquals(52, deck.toSet().size)
+        assertEquals(380, deck.sumOf { it.rank.points })
+        assertEquals(5, Rank.TWO.points)
+        assertEquals(5, Rank.TEN.points)
+        assertEquals(10, Rank.JACK.points)
+        assertEquals(10, Rank.QUEEN.points)
+        assertEquals(10, Rank.KING.points)
+        assertEquals(20, Rank.ACE.points)
     }
 
-    private fun stateAtTrickPlay(seed: Long = 42L): GameState {
-        var state = bidToKitty(seed)
-        val bidder = requireNotNull(state.currentBid).seat
-        val trump = state.hands.getValue(bidder)
-            .groupingBy { it.suit }
-            .eachCount()
-            .maxBy { it.value }
-            .key
-        state = GameEngine.reduce(state, GameCommand.SelectTrump(bidder, trump)).state
-        val discards = state.hands.getValue(bidder).take(4).toSet()
-        return GameEngine.reduce(state, GameCommand.DiscardKitty(bidder, discards)).state
-    }
-
-    private fun playRound(state: GameState): GameState {
-        var current = state
-        while (current.phase == Phase.TRICK_PLAY) {
-            val seat = current.turn
-            val legal = GameEngine.legalCards(current, seat)
-            val card = legal.maxWith(compareBy({ it.rank.power }, { it.suit.ordinal }))
-            current = GameEngine.reduce(current, GameCommand.PlayCard(seat, card)).state
+    @Test
+    fun `setup supports two to four players with four center and four hand cards`() {
+        for (count in 2..4) {
+            val rules = GharatRules(playerCount = count)
+            val state = GameEngine.newMatch(rules, seed = 100L + count).state
+            assertEquals(count, state.activeSeats.size)
+            assertEquals(4, state.center.size)
+            assertTrue(state.hands.values.all { it.size == 4 })
+            assertEquals(52 - 4 - count * 4, state.stock.size)
+            assertEquals(52, (state.stock + state.center.cards + state.hands.values.flatten()).toSet().size)
+            assertEquals(state.firstPlayer, state.turn)
+            assertEquals(state.rules.nextSeat(state.dealer), state.firstPlayer)
         }
-        return current
     }
 
     @Test
-    fun `new match deals forty unique cards and four card kitty`() {
-        val state = GameEngine.newMatch(seed = 1234).state
-        assertEquals(40, state.profile.deckSize)
-        assertEquals(9, state.profile.handSize)
-        assertEquals(4, state.kitty.size)
-        assertTrue(state.hands.values.all { it.size == 9 })
-        val allCards = state.hands.values.flatten() + state.kitty
-        assertEquals(40, allCards.toSet().size)
-        assertEquals(Seat.WEST, state.turn)
-        assertEquals(Phase.BIDDING, state.phase)
-    }
-
-    @Test
-    fun `thirty six card profile removes fives and adjusts hand size`() {
-        val profile = RulesProfile.thirtySixCards()
-        val state = GameEngine.newMatch(profile = profile, seed = 9).state
-        assertEquals(36, state.profile.deckSize)
-        assertEquals(8, state.profile.handSize)
-        assertEquals(4, state.kitty.size)
-        assertTrue(state.hands.values.flatten().none { it.rank == Rank.FIVE })
-        assertEquals(36, (state.hands.values.flatten() + state.kitty).toSet().size)
-    }
-
-    @Test
-    fun `bidding enforces turn minimum and five point steps`() {
-        var state = GameEngine.newMatch(seed = 7).state
-        assertFailsWith<IllegalArgumentException> {
-            GameEngine.reduce(state, GameCommand.PlaceBid(Seat.SOUTH, 50))
-        }
-        assertFailsWith<IllegalArgumentException> {
-            GameEngine.reduce(state, GameCommand.PlaceBid(Seat.WEST, 45))
-        }
-        assertFailsWith<IllegalArgumentException> {
-            GameEngine.reduce(state, GameCommand.PlaceBid(Seat.WEST, 52))
-        }
-        state = GameEngine.reduce(state, GameCommand.PlaceBid(Seat.WEST, 50)).state
-        state = GameEngine.reduce(state, GameCommand.PlaceBid(Seat.NORTH, 55)).state
-        assertFailsWith<IllegalArgumentException> {
-            GameEngine.reduce(state, GameCommand.PlaceBid(Seat.EAST, 55))
-        }
-        assertEquals(Bid(Seat.NORTH, 55), state.currentBid)
-    }
-
-    @Test
-    fun `configurable pass limit ends bidding`() {
-        val profile = RulesProfile(passesToEndBidding = 2)
-        var state = GameEngine.newMatch(profile = profile, seed = 11).state
-        state = GameEngine.reduce(state, GameCommand.PlaceBid(state.turn, 50)).state
-        state = GameEngine.reduce(state, GameCommand.Pass(state.turn)).state
-        state = GameEngine.reduce(state, GameCommand.Pass(state.turn)).state
-        assertEquals(Phase.TRUMP_SELECTION, state.phase)
-    }
-
-    @Test
-    fun `three passes after a bid finish bidding`() {
-        val state = bidToKitty()
-        assertEquals(Phase.TRUMP_SELECTION, state.phase)
-        assertEquals(Bid(Seat.WEST, 50), state.currentBid)
-        assertEquals(Seat.WEST, state.turn)
-    }
-
-    @Test
-    fun `four opening passes redeal with next dealer`() {
-        var state = GameEngine.newMatch(seed = 99).state
-        val firstSeed = state.roundSeed
-        state = GameEngine.reduce(state, GameCommand.Pass(Seat.WEST)).state
-        state = GameEngine.reduce(state, GameCommand.Pass(Seat.NORTH)).state
-        state = GameEngine.reduce(state, GameCommand.Pass(Seat.EAST)).state
-        val transition = GameEngine.reduce(state, GameCommand.Pass(Seat.SOUTH))
-        state = transition.state
-        assertEquals(Phase.BIDDING, state.phase)
-        assertEquals(Seat.WEST, state.dealer)
-        assertEquals(firstSeed + 1, state.roundSeed)
-        assertTrue(transition.events.any { it is GameEvent.AllPlayersPassed })
-        assertTrue(transition.events.any { it is GameEvent.RoundStarted })
-    }
-
-    @Test
-    fun `trump selection gives kitty to bidder and discard restores hand`() {
-        var state = bidToKitty()
-        val bidder = requireNotNull(state.currentBid).seat
-        state = GameEngine.reduce(state, GameCommand.SelectTrump(bidder, Suit.HEARTS)).state
-        assertEquals(Phase.KITTY_EXCHANGE, state.phase)
-        assertEquals(13, state.hands.getValue(bidder).size)
-        assertFailsWith<IllegalArgumentException> {
-            GameEngine.reduce(state, GameCommand.DiscardKitty(bidder, state.hands.getValue(bidder).take(3).toSet()))
-        }
-        val discards = state.hands.getValue(bidder).take(4).toSet()
-        state = GameEngine.reduce(state, GameCommand.DiscardKitty(bidder, discards)).state
-        assertEquals(Phase.TRICK_PLAY, state.phase)
-        assertEquals(9, state.hands.getValue(bidder).size)
-        assertEquals(discards, state.buried)
-        assertEquals(bidder, state.turn)
-    }
-
-    @Test
-    fun `follow suit is mandatory when player has lead suit`() {
-        val base = stateAtTrickPlay()
-        val leadCard = Card(Rank.FIVE, Suit.HEARTS)
-        val heartKing = Card(Rank.KING, Suit.HEARTS)
-        val spadeAce = Card(Rank.ACE, Suit.SPADES)
-        val state = base.copy(
-            turn = Seat.NORTH,
-            currentPlays = listOf(TrickPlay(Seat.WEST, leadCard)),
-            hands = base.hands + (Seat.NORTH to setOf(heartKing, spadeAce))
+    fun `observation exposes only top cards and never stock or hidden pile cards`() {
+        val hiddenCenter = listOf(card(Rank.TWO), card(Rank.THREE), card(Rank.FOUR))
+        val hiddenCollection = listOf(card(Rank.FIVE), card(Rank.SIX), card(Rank.SEVEN))
+        val state = baseState(
+            center = Pile(hiddenCenter),
+            collections = mapOf(Seat.EAST to Pile(hiddenCollection))
         )
-        assertEquals(setOf(heartKing), GameEngine.legalCards(state, Seat.NORTH))
-        assertFailsWith<IllegalArgumentException> {
-            GameEngine.reduce(state, GameCommand.PlayCard(Seat.NORTH, spadeAce))
-        }
-        val next = GameEngine.reduce(state, GameCommand.PlayCard(Seat.NORTH, heartKing)).state
-        assertEquals(2, next.currentPlays.size)
+        val observation = GameEngine.observation(state, Seat.SOUTH)
+        assertEquals(card(Rank.FOUR), observation.centerTop)
+        assertEquals(3, observation.centerCount)
+        assertEquals(card(Rank.SEVEN), observation.collectionTops[Seat.EAST])
+        assertEquals(3, observation.collectionCounts[Seat.EAST])
+        assertFalse(observation.centerTop == card(Rank.TWO))
+        assertFalse(observation.collectionTops[Seat.EAST] == card(Rank.FIVE))
+        assertEquals(0, observation.stockCount)
     }
 
     @Test
-    fun `trick winner uses highest lead card or highest trump`() {
-        val noTrump = listOf(
-            TrickPlay(Seat.SOUTH, Card(Rank.TEN, Suit.HEARTS)),
-            TrickPlay(Seat.WEST, Card(Rank.ACE, Suit.SPADES)),
-            TrickPlay(Seat.NORTH, Card(Rank.KING, Suit.HEARTS)),
-            TrickPlay(Seat.EAST, Card(Rank.NINE, Suit.HEARTS))
+    fun `unmatched card is placed on center and becomes its top`() {
+        val state = baseState(
+            center = Pile(listOf(card(Rank.ACE))),
+            hands = mapOf(Seat.SOUTH to listOf(card(Rank.SEVEN, Suit.HEARTS)))
         )
-        assertEquals(Seat.NORTH, GameEngine.trickWinner(noTrump, trump = null))
-        val withTrump = noTrump.toMutableList().also {
-            it[1] = TrickPlay(Seat.WEST, Card(Rank.ACE, Suit.HEARTS))
-            it[3] = TrickPlay(Seat.EAST, Card(Rank.FIVE, Suit.SPADES))
-        }
-        assertEquals(Seat.EAST, GameEngine.trickWinner(withTrump, trump = Suit.SPADES))
-    }
-
-    @Test
-    fun `a complete round distributes all card points and advances scoring`() {
-        val state = playRound(stateAtTrickPlay(seed = 2026))
-        assertTrue(state.phase == Phase.ROUND_SCORING || state.phase == Phase.MATCH_FINISHED)
-        assertEquals(9, state.completedTricks.size)
-        assertEquals(100, state.roundCardPoints.values.sum())
-        assertEquals(36, state.completedTricks.flatMap { it.plays }.map { it.card }.toSet().size)
-        assertTrue(state.completedTricks.flatMap { it.plays }.none { it.card in state.buried })
-        assertTrue(state.eventLog.any { it is GameEvent.RoundCompleted })
-    }
-
-    @Test
-    fun `observation never exposes other hands`() {
-        val state = bidToKitty()
-        val south = GameEngine.observation(state, Seat.SOUTH)
-        assertEquals(9, south.hand.size)
-        assertTrue(south.kittyCardsVisibleToPlayer.isEmpty())
-        assertTrue(south.playerCardCounts.values.all { it == 9 })
-
-        val bidder = requireNotNull(state.currentBid).seat
-        val bidderView = GameEngine.observation(state, bidder)
-        assertTrue(bidderView.kittyCardsVisibleToPlayer.isEmpty())
-
-        val afterTrump = GameEngine.reduce(
+        val next = GameEngine.reduce(
             state,
-            GameCommand.SelectTrump(bidder, Suit.HEARTS)
+            GharatCommand.PlayCard(Seat.SOUTH, card(Rank.SEVEN, Suit.HEARTS))
         ).state
-        val exchangeView = GameEngine.observation(afterTrump, bidder)
-        assertEquals(4, exchangeView.kittyCardsVisibleToPlayer.size)
+        assertEquals(2, next.center.size)
+        assertEquals(card(Rank.SEVEN, Suit.HEARTS), next.center.top)
+        assertTrue(next.collections.getValue(Seat.SOUTH).isEmpty)
     }
 
     @Test
-    fun `start next round is rejected during an active round`() {
-        val state = GameEngine.newMatch(seed = 3).state
+    fun `matching center captures top and all consecutive equal ranks only`() {
+        val center = Pile(
+            listOf(
+                card(Rank.NINE),
+                card(Rank.THREE, Suit.DIAMONDS),
+                card(Rank.THREE, Suit.SPADES),
+                card(Rank.THREE, Suit.HEARTS)
+            )
+        )
+        val state = baseState(
+            center = center,
+            hands = mapOf(Seat.SOUTH to listOf(card(Rank.THREE, Suit.CLUBS)))
+        )
+        val transition = GameEngine.reduce(
+            state,
+            GharatCommand.PlayCard(Seat.SOUTH, card(Rank.THREE, Suit.CLUBS))
+        )
+        val next = transition.state
+        assertEquals(card(Rank.NINE), next.center.top)
+        assertEquals(1, next.center.size)
+        assertEquals(4, next.collections.getValue(Seat.SOUTH).size)
+        assertEquals(card(Rank.THREE, Suit.CLUBS), next.collections.getValue(Seat.SOUTH).top)
+        val capture = transition.events.filterIsInstance<GharatEvent.CardsCaptured>().single().capture
+        assertEquals(3, capture.captures.single().cards.size)
+    }
+
+    @Test
+    fun `matching opponent collection steals consecutive cards and played card lands on top`() {
+        val opponentPile = Pile(
+            listOf(
+                card(Rank.FIVE),
+                card(Rank.THREE, Suit.DIAMONDS),
+                card(Rank.THREE, Suit.SPADES)
+            )
+        )
+        val state = baseState(
+            hands = mapOf(Seat.SOUTH to listOf(card(Rank.THREE, Suit.HEARTS))),
+            collections = mapOf(
+                Seat.SOUTH to Pile(listOf(card(Rank.KING))),
+                Seat.EAST to opponentPile
+            )
+        )
+        val next = GameEngine.reduce(
+            state,
+            GharatCommand.PlayCard(Seat.SOUTH, card(Rank.THREE, Suit.HEARTS))
+        ).state
+        assertEquals(card(Rank.FIVE), next.collections.getValue(Seat.EAST).top)
+        assertEquals(1, next.collections.getValue(Seat.EAST).size)
+        assertEquals(4, next.collections.getValue(Seat.SOUTH).size)
+        assertEquals(card(Rank.THREE, Suit.HEARTS), next.collections.getValue(Seat.SOUTH).top)
+    }
+
+    @Test
+    fun `own collection is never captured by its owner`() {
+        val own = Pile(listOf(card(Rank.KING), card(Rank.THREE, Suit.DIAMONDS)))
+        val opponent = Pile(listOf(card(Rank.THREE, Suit.SPADES)))
+        val state = baseState(
+            hands = mapOf(Seat.SOUTH to listOf(card(Rank.THREE, Suit.HEARTS))),
+            collections = mapOf(Seat.SOUTH to own, Seat.EAST to opponent)
+        )
+        val next = GameEngine.reduce(
+            state,
+            GharatCommand.PlayCard(Seat.SOUTH, card(Rank.THREE, Suit.HEARTS))
+        ).state
+        assertEquals(0, next.collections.getValue(Seat.EAST).size)
+        assertEquals(4, next.collections.getValue(Seat.SOUTH).size)
+        assertEquals(card(Rank.THREE, Suit.HEARTS), next.collections.getValue(Seat.SOUTH).top)
+    }
+
+    @Test
+    fun `one card captures center and every matching opponent pile`() {
+        val state = baseState(
+            center = Pile(listOf(card(Rank.FOUR, Suit.CLUBS))),
+            hands = mapOf(Seat.SOUTH to listOf(card(Rank.FOUR, Suit.HEARTS))),
+            collections = mapOf(
+                Seat.EAST to Pile(listOf(card(Rank.FOUR, Suit.DIAMONDS))),
+                Seat.NORTH to Pile(listOf(card(Rank.FOUR, Suit.SPADES))),
+                Seat.WEST to Pile(listOf(card(Rank.FOUR, Suit.CLUBS)))
+            )
+        )
+        val transition = GameEngine.reduce(
+            state,
+            GharatCommand.PlayCard(Seat.SOUTH, card(Rank.FOUR, Suit.HEARTS))
+        )
+        val capture = transition.events.filterIsInstance<GharatEvent.CardsCaptured>().single().capture
+        assertEquals(4, capture.captures.size)
+        assertEquals(5, transition.state.collections.getValue(Seat.SOUTH).size)
+        assertEquals(card(Rank.FOUR, Suit.HEARTS), transition.state.collections.getValue(Seat.SOUTH).top)
+        assertTrue(transition.state.center.isEmpty)
+        assertTrue(transition.state.activeSeats.filter { it != Seat.SOUTH }.all {
+            transition.state.collections.getValue(it).isEmpty
+        })
+    }
+
+    @Test
+    fun `team mode protects teammate collection`() {
+        val rules = GharatRules(playerCount = 4, teamMode = true)
+        val state = baseState(
+            rules = rules,
+            hands = mapOf(Seat.SOUTH to listOf(card(Rank.FIVE, Suit.HEARTS))),
+            collections = mapOf(
+                Seat.NORTH to Pile(listOf(card(Rank.FIVE, Suit.DIAMONDS))),
+                Seat.EAST to Pile(listOf(card(Rank.FIVE, Suit.CLUBS))),
+                Seat.WEST to Pile(listOf(card(Rank.FIVE, Suit.SPADES)))
+            )
+        )
+        val next = GameEngine.reduce(
+            state,
+            GharatCommand.PlayCard(Seat.SOUTH, card(Rank.FIVE, Suit.HEARTS))
+        ).state
+        assertEquals(1, next.collections.getValue(Seat.NORTH).size)
+        assertEquals(0, next.collections.getValue(Seat.EAST).size)
+        assertEquals(0, next.collections.getValue(Seat.WEST).size)
+        assertEquals(3, next.collections.getValue(Seat.SOUTH).size)
+    }
+
+    @Test
+    fun `empty hands trigger four-card redeal until stock is exhausted`() {
+        var state = GameEngine.newMatch(GharatRules(playerCount = 4), seed = 9876).state
+        var deals = 1
+        var guard = 0
+        while (state.phase == Phase.PLAYER_TURN && guard < 200) {
+            val seat = state.turn
+            val card = state.hands.getValue(seat).first()
+            val transition = GameEngine.reduce(state, GharatCommand.PlayCard(seat, card))
+            deals += transition.events.count { it is GharatEvent.CardsDealt }
+            state = transition.state
+            guard++
+        }
+        assertEquals(0, state.stock.size)
+        assertTrue(state.hands.values.all { it.isEmpty() })
+        assertTrue(deals > 1)
+        assertTrue(state.phase == Phase.ROUND_OVER || state.phase == Phase.MATCH_OVER)
+        assertEquals(state.activeSeats.size, state.roundPoints.size)
+        assertTrue(state.roundPoints.values.sum() <= 380)
+    }
+
+    @Test
+    fun `round scoring uses collection cards and ignores center`() {
+        val rules = GharatRules(playerCount = 4, targetScore = 1000)
+        val hands = mapOf(
+            Seat.SOUTH to listOf(card(Rank.TWO, Suit.HEARTS)),
+            Seat.EAST to listOf(card(Rank.THREE, Suit.HEARTS)),
+            Seat.NORTH to listOf(card(Rank.FOUR, Suit.HEARTS)),
+            Seat.WEST to listOf(card(Rank.FIVE, Suit.HEARTS))
+        )
+        val collections = mapOf(
+            Seat.SOUTH to Pile(listOf(card(Rank.ACE), card(Rank.KING), card(Rank.TWO))),
+            Seat.EAST to Pile(listOf(card(Rank.QUEEN), card(Rank.JACK))),
+            Seat.NORTH to Pile(listOf(card(Rank.TEN), card(Rank.NINE))),
+            Seat.WEST to Pile(listOf(card(Rank.ACE, Suit.SPADES)))
+        )
+        var state = baseState(
+            rules = rules,
+            center = Pile(listOf(card(Rank.ACE, Suit.DIAMONDS))),
+            hands = hands,
+            collections = collections
+        )
+        while (state.phase == Phase.PLAYER_TURN) {
+            val seat = state.turn
+            state = GameEngine.reduce(
+                state,
+                GharatCommand.PlayCard(seat, state.hands.getValue(seat).first())
+            ).state
+        }
+        assertEquals(35, state.roundPoints.getValue(Seat.SOUTH))
+        assertEquals(20, state.roundPoints.getValue(Seat.EAST))
+        assertEquals(10, state.roundPoints.getValue(Seat.NORTH))
+        assertEquals(20, state.roundPoints.getValue(Seat.WEST))
+        assertEquals(85, state.roundPoints.values.sum())
+        assertEquals(85, state.matchPoints.values.sum())
+    }
+
+    @Test
+    fun `team round score is shared by partners`() {
+        val rules = GharatRules(playerCount = 4, teamMode = true, targetScore = 1000)
+        val hands = mapOf(
+            Seat.SOUTH to listOf(card(Rank.THREE, Suit.HEARTS)),
+            Seat.EAST to listOf(card(Rank.FOUR, Suit.HEARTS)),
+            Seat.NORTH to listOf(card(Rank.FIVE, Suit.HEARTS)),
+            Seat.WEST to listOf(card(Rank.SIX, Suit.HEARTS))
+        )
+        val collections = mapOf(
+            Seat.SOUTH to Pile(listOf(card(Rank.ACE))),
+            Seat.NORTH to Pile(listOf(card(Rank.KING))),
+            Seat.EAST to Pile(listOf(card(Rank.TWO))),
+            Seat.WEST to Pile(emptyList())
+        )
+        var state = baseState(
+            rules = rules,
+            center = Pile(listOf(card(Rank.ACE, Suit.DIAMONDS))),
+            hands = hands,
+            collections = collections
+        )
+        while (state.phase == Phase.PLAYER_TURN) {
+            val seat = state.turn
+            state = GameEngine.reduce(
+                state,
+                GharatCommand.PlayCard(seat, state.hands.getValue(seat).first())
+            ).state
+        }
+        assertEquals(30, state.matchPoints.getValue(Seat.SOUTH))
+        assertEquals(30, state.matchPoints.getValue(Seat.NORTH))
+        assertEquals(5, state.matchPoints.getValue(Seat.EAST))
+        assertEquals(5, state.matchPoints.getValue(Seat.WEST))
+    }
+
+    @Test
+    fun `reaching target ends match and highest score wins`() {
+        val rules = GharatRules(playerCount = 2, targetScore = 50)
+        val hands = mapOf(
+            Seat.SOUTH to listOf(card(Rank.TWO, Suit.HEARTS)),
+            Seat.NORTH to listOf(card(Rank.THREE, Suit.HEARTS))
+        )
+        val collections = mapOf(
+            Seat.SOUTH to Pile(listOf(card(Rank.ACE))),
+            Seat.NORTH to Pile(listOf(card(Rank.KING)))
+        )
+        var state = baseState(
+            rules = rules,
+            center = Pile(listOf(card(Rank.ACE, Suit.DIAMONDS))),
+            hands = hands,
+            collections = collections,
+            matchPoints = mapOf(Seat.SOUTH to 45, Seat.NORTH to 40)
+        )
+        while (state.phase == Phase.PLAYER_TURN) {
+            val seat = state.turn
+            state = GameEngine.reduce(
+                state,
+                GharatCommand.PlayCard(seat, state.hands.getValue(seat).first())
+            ).state
+        }
+        assertEquals(Phase.MATCH_OVER, state.phase)
+        assertEquals(setOf(Seat.SOUTH), state.winner)
+    }
+
+    @Test
+    fun `target tie continues into another round`() {
+        val rules = GharatRules(playerCount = 2, targetScore = 50)
+        val hands = mapOf(
+            Seat.SOUTH to listOf(card(Rank.TWO, Suit.HEARTS)),
+            Seat.NORTH to listOf(card(Rank.THREE, Suit.HEARTS))
+        )
+        val collections = mapOf(
+            Seat.SOUTH to Pile(listOf(card(Rank.ACE))),
+            Seat.NORTH to Pile(listOf(card(Rank.ACE, Suit.SPADES)))
+        )
+        var state = baseState(
+            rules = rules,
+            center = Pile(listOf(card(Rank.ACE, Suit.DIAMONDS))),
+            hands = hands,
+            collections = collections,
+            matchPoints = mapOf(Seat.SOUTH to 40, Seat.NORTH to 40)
+        )
+        while (state.phase == Phase.PLAYER_TURN) {
+            val seat = state.turn
+            state = GameEngine.reduce(
+                state,
+                GharatCommand.PlayCard(seat, state.hands.getValue(seat).first())
+            ).state
+        }
+        assertEquals(Phase.ROUND_OVER, state.phase)
+        assertNull(state.winner)
+        val next = GameEngine.reduce(state, GharatCommand.StartNextRound(seed = 77)).state
+        assertEquals(2, next.round)
+        assertEquals(60, next.matchPoints.getValue(Seat.SOUTH))
+        assertEquals(60, next.matchPoints.getValue(Seat.NORTH))
+    }
+
+    @Test
+    fun `turn order is counter clockwise and dealer rotates`() {
+        val state = GameEngine.newMatch(GharatRules(playerCount = 4), seed = 5).state
+        assertEquals(state.rules.nextSeat(state.dealer), state.firstPlayer)
+        val nextDealer = state.rules.nextSeat(state.dealer)
+        val next = GameEngine.reduce(
+            state.copy(phase = Phase.ROUND_OVER),
+            GharatCommand.StartNextRound(seed = 6)
+        ).state
+        assertEquals(nextDealer, next.dealer)
+        assertEquals(next.rules.nextSeat(nextDealer), next.firstPlayer)
+    }
+
+    @Test
+    fun `invalid turn and card are rejected`() {
+        val state = baseState(
+            hands = mapOf(
+                Seat.SOUTH to listOf(card(Rank.TWO)),
+                Seat.EAST to listOf(card(Rank.THREE))
+            )
+        )
         assertFailsWith<IllegalArgumentException> {
-            GameEngine.reduce(state, GameCommand.StartRound(seed = 4))
+            GameEngine.reduce(state, GharatCommand.PlayCard(Seat.EAST, card(Rank.THREE)))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            GameEngine.reduce(state, GharatCommand.PlayCard(Seat.SOUTH, card(Rank.ACE)))
         }
     }
 
     @Test
-    fun `start next round keeps match score and rotates dealer`() {
-        val finished = playRound(stateAtTrickPlay(seed = 77))
-        if (finished.phase == Phase.MATCH_FINISHED) return
-        val score = finished.matchScore
-        val oldDealer = finished.dealer
-        val next = GameEngine.reduce(finished, GameCommand.StartRound(seed = 78)).state
-        assertEquals(oldDealer.next(), next.dealer)
-        assertEquals(score, next.matchScore)
-        assertEquals(Phase.BIDDING, next.phase)
-        assertTrue(next.hands.values.all { it.size == next.profile.handSize })
-    }
-
-    @Test
-    fun `strict contract success requires more than the bid`() {
-        val matchingSeed = (1L..200L).firstOrNull { seed ->
-            val played = playRound(stateAtTrickPlay(seed))
-            val bidderTeam = requireNotNull(played.currentBid).seat.team()
-            played.roundCardPoints[bidderTeam] == played.currentBid?.amount
+    fun `next round is only allowed after scoring`() {
+        val state = GameEngine.newMatch(seed = 1).state
+        assertFailsWith<IllegalArgumentException> {
+            GameEngine.reduce(state, GharatCommand.StartNextRound(seed = 2))
         }
-        assertTrue(matchingSeed != null, "No deterministic fixture reached the exact bid.")
-
-        val base = stateAtTrickPlay(requireNotNull(matchingSeed))
-        val strictProfile = base.profile.copy(contractSuccess = ContractSuccess.MORE_THAN_BID)
-        val strict = playRound(base.copy(profile = strictProfile))
-        val bidderTeam = requireNotNull(strict.currentBid).seat.team()
-        assertEquals(-requireNotNull(strict.currentBid).amount, strict.roundScoreDelta[bidderTeam])
     }
 
     @Test
-    fun `reaching target score wins the match`() {
-        val base = stateAtTrickPlay(seed = 77).copy(
-            matchScore = mapOf(Team.NORTH_SOUTH to 400, Team.EAST_WEST to 50),
-            currentBid = Bid(Seat.SOUTH, 50)
+    fun `capture history records only public cards`() {
+        val state = baseState(
+            center = Pile(listOf(card(Rank.TWO), card(Rank.THREE))),
+            hands = mapOf(Seat.SOUTH to listOf(card(Rank.THREE, Suit.HEARTS)))
         )
-        val finished = playRound(base)
-        assertEquals(Phase.MATCH_FINISHED, finished.phase)
-        assertEquals(Team.NORTH_SOUTH, finished.winner)
-    }
-
-    @Test
-    fun `reaching negative elimination score loses the match`() {
-        val base = stateAtTrickPlay(seed = 2026).copy(
-            matchScore = mapOf(Team.NORTH_SOUTH to 0, Team.EAST_WEST to -195),
-            currentBid = Bid(Seat.WEST, 200)
-        )
-        val finished = playRound(base)
-        assertEquals(Phase.MATCH_FINISHED, finished.phase)
-        assertEquals(Team.NORTH_SOUTH, finished.winner)
-        assertTrue(finished.matchScore.getValue(Team.EAST_WEST) <= -200)
-    }
-
-    @Test
-    fun `repeated legal rounds always terminate without duplicate trick cards`() {
-        var state = GameEngine.newMatch(seed = 31415).state
-        var rounds = 0
-        while (state.phase != Phase.MATCH_FINISHED && rounds < 200) {
-            state = GameEngine.reduce(state, GameCommand.PlaceBid(state.turn, 50)).state
-            state = GameEngine.reduce(state, GameCommand.Pass(state.turn)).state
-            state = GameEngine.reduce(state, GameCommand.Pass(state.turn)).state
-            state = GameEngine.reduce(state, GameCommand.Pass(state.turn)).state
-            val bidder = requireNotNull(state.currentBid).seat
-            val trump = state.hands.getValue(bidder).groupingBy { it.suit }.eachCount().maxBy { it.value }.key
-            state = GameEngine.reduce(state, GameCommand.SelectTrump(bidder, trump)).state
-            val discards = state.hands.getValue(bidder).take(4).toSet()
-            state = GameEngine.reduce(state, GameCommand.DiscardKitty(bidder, discards)).state
-            state = playRound(state)
-            rounds++
-            if (state.phase == Phase.ROUND_SCORING) {
-                state = GameEngine.reduce(state, GameCommand.StartRound(seed = 31415L + rounds)).state
-            }
-        }
-        assertEquals(
-            Phase.MATCH_FINISHED,
-            state.phase,
-"rounds=$rounds score=${state.matchScore}"
-        )
-        assertTrue(rounds < 200)
-        assertFalse(state.matchScore.values.all { it == 0 })
+        val next = GameEngine.reduce(
+            state,
+            GharatCommand.PlayCard(Seat.SOUTH, card(Rank.THREE, Suit.HEARTS))
+        ).state
+        val record = next.captureHistory.single()
+        assertEquals(Seat.SOUTH, record.capturer)
+        assertEquals(card(Rank.THREE, Suit.HEARTS), record.playedCard)
+        assertTrue(record.collectedCards.contains(card(Rank.THREE)))
     }
 }

@@ -1,87 +1,95 @@
 package com.cardbaz.game.ai
 
-import com.cardbaz.game.engine.GameCommand
+import com.cardbaz.game.engine.Card
+import com.cardbaz.game.engine.GharatCommand
+import com.cardbaz.game.engine.GharatRules
 import com.cardbaz.game.engine.GameEngine
 import com.cardbaz.game.engine.Phase
+import com.cardbaz.game.engine.Pile
+import com.cardbaz.game.engine.Rank
 import com.cardbaz.game.engine.Seat
+import com.cardbaz.game.engine.Suit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class CardBazAiTest {
 
+    private fun card(rank: Rank, suit: Suit = Suit.CLUBS) = Card(rank, suit)
+
     @Test
-    fun `all difficulty levels complete legal matches using observations only`() {
+    fun `all difficulties finish legal matches using observations only`() {
         for (difficulty in AiDifficulty.entries) {
             repeat(3) { run ->
-            val matchSeed = 1000L + difficulty.ordinal * 100 + run * 1000
-            var state = GameEngine.newMatch(seed = matchSeed).state
-            val players = Seat.entries.associateWith { seat ->
-                CardBazAi(difficulty, seed = matchSeed + seat.ordinal * 17L)
-            }
-            var actions = 0
-            while (state.phase != Phase.MATCH_FINISHED && actions < 6000) {
-                val seat = state.turn
-                val ai = players.getValue(seat)
-                val observation = GameEngine.observation(state, seat)
-                state = when (state.phase) {
-                    Phase.BIDDING -> {
-                        val bid = ai.chooseBid(observation)
-                        if (bid == null) {
-                            GameEngine.reduce(state, GameCommand.Pass(seat)).state
-                        } else {
-                            assertTrue(bid in GameEngine.allowedBids(state, seat))
-                            GameEngine.reduce(state, GameCommand.PlaceBid(seat, bid)).state
-                        }
+                val rules = GharatRules(
+                    playerCount = 4,
+                    targetScore = 100,
+                    teamMode = false
+                )
+                var state = GameEngine.newMatch(rules, seed = 1000L + difficulty.ordinal * 97 + run).state
+                var actions = 0
+                while (state.phase != Phase.MATCH_OVER && actions < 3000) {
+                    if (state.phase == Phase.ROUND_OVER) {
+                        state = GameEngine.reduce(
+                            state,
+                            GharatCommand.StartNextRound(seed = 5000L + actions)
+                        ).state
+                    } else {
+                        val seat = state.turn
+                        val observation = GameEngine.observation(state, seat)
+                        val ai = CardBazAi(
+                            difficulty,
+                            seed = state.round * 31L + seat.ordinal * 17L + actions
+                        )
+                        val chosen = ai.chooseCard(observation)
+                        assertTrue(chosen in observation.hand)
+                        assertTrue(chosen in GameEngine.legalCards(state, seat))
+                        state = GameEngine.reduce(
+                            state,
+                            GharatCommand.PlayCard(seat, chosen)
+                        ).state
                     }
-                    Phase.TRUMP_SELECTION -> {
-                        GameEngine.reduce(state, GameCommand.SelectTrump(seat, ai.chooseTrump(observation))).state
-                    }
-                    Phase.KITTY_EXCHANGE -> {
-                        val discards = ai.chooseDiscards(observation)
-                        assertEquals(state.profile.kittySize, discards.size)
-                        assertTrue(discards.all { it in observation.hand })
-                        GameEngine.reduce(state, GameCommand.DiscardKitty(seat, discards)).state
-                    }
-                    Phase.TRICK_PLAY -> {
-                        val card = ai.chooseCard(observation)
-                        assertTrue(card in observation.legalCards)
-                        GameEngine.reduce(state, GameCommand.PlayCard(seat, card)).state
-                    }
-                    Phase.ROUND_SCORING -> {
-                        GameEngine.reduce(state, GameCommand.StartRound(seed = 2000L + actions)).state
-                    }
-                    Phase.MATCH_FINISHED -> state
+                    actions++
                 }
-                actions++
-            }
-            assertEquals(
-                Phase.MATCH_FINISHED,
-                state.phase,
-                "AI match did not finish for $difficulty run $run"
-            )
-            assertTrue(actions < 6000)
+                assertEquals(
+                    Phase.MATCH_OVER,
+                    state.phase,
+                    "AI did not finish $difficulty run $run"
+                )
+                assertTrue(actions < 3000)
             }
         }
     }
 
     @Test
-    fun `beginner still chooses only legal cards`() {
-        var state = GameEngine.newMatch(seed = 55).state
-        state = GameEngine.reduce(state, GameCommand.PlaceBid(state.turn, 50)).state
-        repeat(3) { state = GameEngine.reduce(state, GameCommand.Pass(state.turn)).state }
-        val bidder = state.currentBid!!.seat
-        val ai = CardBazAi(AiDifficulty.BEGINNER, seed = 7)
-        state = GameEngine.reduce(state, GameCommand.SelectTrump(bidder, ai.chooseTrump(GameEngine.observation(state, bidder)))).state
-        val discards = ai.chooseDiscards(GameEngine.observation(state, bidder))
-        state = GameEngine.reduce(state, GameCommand.DiscardKitty(bidder, discards)).state
-        repeat(20) {
-            if (state.phase == Phase.TRICK_PLAY) {
-                val observation = GameEngine.observation(state, state.turn)
-                val card = ai.chooseCard(observation)
-                assertTrue(card in GameEngine.legalCards(state, state.turn))
-                state = GameEngine.reduce(state, GameCommand.PlayCard(state.turn, card)).state
-            }
+    fun `hard AI takes an available capture instead of sacrificing a high card`() {
+        val rules = GharatRules(playerCount = 2)
+        val captureCard = card(Rank.THREE, Suit.HEARTS)
+        val highCard = card(Rank.ACE, Suit.SPADES)
+        val state = GameEngine.newMatch(rules, seed = 12).state.copy(
+            turn = Seat.SOUTH,
+            hands = mapOf(
+                Seat.SOUTH to listOf(highCard, captureCard),
+                Seat.NORTH to listOf(card(Rank.FOUR), card(Rank.FIVE))
+            ),
+            center = Pile(listOf(card(Rank.THREE, Suit.DIAMONDS))),
+            collections = mapOf(
+                Seat.SOUTH to Pile(),
+                Seat.NORTH to Pile(listOf(card(Rank.THREE, Suit.SPADES)))
+            )
+        )
+        val observation = GameEngine.observation(state, Seat.SOUTH)
+        val chosen = CardBazAi(AiDifficulty.HARD, seed = 1).chooseCard(observation)
+        assertEquals(captureCard, chosen)
+    }
+
+    @Test
+    fun `AI choice remains legal when no capture exists`() {
+        val state = GameEngine.newMatch(GharatRules(playerCount = 3), seed = 77).state
+        for (difficulty in AiDifficulty.entries) {
+            val observation = GameEngine.observation(state, state.turn)
+            val chosen = CardBazAi(difficulty, seed = 9).chooseCard(observation)
+            assertTrue(chosen in observation.legalCards)
         }
     }
 }
