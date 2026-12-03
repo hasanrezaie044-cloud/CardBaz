@@ -114,7 +114,7 @@ class CardBazAi(
         val result = mutableListOf<Pair<CaptureSource, List<Card>>>()
         if (observation.centerTop?.rank == card.rank) {
             // Only the visible top is known for the center; hidden cards are not assumed.
-            result += CaptureSource.Center to listOf(observation.centerTop)
+            result += CaptureSource.Center to listOfNotNull(observation.centerTop)
         }
         val opponents = observation.rules.activeSeats.filter { owner ->
             owner != observation.seat &&
