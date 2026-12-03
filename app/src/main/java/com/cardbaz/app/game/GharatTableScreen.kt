@@ -271,6 +271,9 @@ private fun GharatTable(
                 val ownTop = game.collections[human]?.top
                 val groupOk = sameRank &&
                     (selection.size >= 2 || (selection.size == 1 && ownTop?.rank == selection.first().rank))
+                val canAct = !inputLocked &&
+                    game.phase == Phase.PLAYER_TURN &&
+                    game.turn == human
                 HumanHand(
                     cards = handCards,
                     selectedIds = selectedIds,
