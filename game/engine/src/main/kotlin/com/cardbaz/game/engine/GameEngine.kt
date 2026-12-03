@@ -149,13 +149,18 @@ object GameEngine {
         require(state.phase == Phase.PLAYER_TURN) { "The round is not accepting card plays." }
         require(state.turn == command.seat) { "It is not ${command.seat}'s turn." }
         val cards = command.cards
-        require(cards.size in 2..4) { "A group needs two to four cards." }
+        require(cards.size in 1..4) { "A group needs one to four cards." }
         require(cards.distinct().size == cards.size) { "Group cards must be distinct." }
         require(cards.distinctBy { it.rank }.size == 1) { "A group must share one rank." }
         val hand = state.hands.getValue(command.seat)
         require(cards.all { it in hand }) { "Every group card must be in the player's hand." }
 
         val ownPile = state.collections.getValue(command.seat)
+        if (cards.size == 1) {
+            require(ownPile.top?.rank == cards.first().rank) {
+                "A single card can only extend a matching top of the own collection."
+            }
+        }
         val newPile = Pile(ownPile.cards + cards)
         val collections = state.collections + (command.seat to newPile)
         val events = mutableListOf<GharatEvent>(GharatEvent.PairPlaced(command.seat, cards))
@@ -167,7 +172,8 @@ object GameEngine {
             collections = collections,
             captureHistory = state.captureHistory + PairRecord(command.seat, cards)
         )
-        return advanceAfterPlay(afterPlay, events, keepTurn = false)
+        // Placing into the own collection scores, so the player keeps the turn.
+        return advanceAfterPlay(afterPlay, events, keepTurn = true)
     }
 
     /** Emits GroupProtected for piles whose top group became a locked four. */

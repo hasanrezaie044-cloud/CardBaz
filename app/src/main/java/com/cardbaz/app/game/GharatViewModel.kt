@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.cardbaz.app.components.fa
 import com.cardbaz.game.ai.AiDifficulty
 import com.cardbaz.game.ai.CardBazAi
 import com.cardbaz.game.engine.Card
@@ -107,12 +108,12 @@ class GharatViewModel(
         scheduleAi()
     }
 
-    /** Places two to four equal-rank hand cards onto the human's own collection. */
+    /** Places one to four equal-rank hand cards onto the human's own collection. */
     fun playGroup(cards: List<Card>) {
         val current = _state.value
         if (current.game.phase != Phase.PLAYER_TURN) return
         if (current.game.turn != current.humanSeat) return
-        if (cards.size !in 2..4) return
+        if (cards.size !in 1..4) return
         if (cards.distinctBy { it.rank }.size != 1) return
         val hand = current.game.hands[current.humanSeat].orEmpty()
         if (cards.distinct().size != cards.size || cards.any { it !in hand }) return
@@ -243,7 +244,10 @@ class GharatViewModel(
             }
             return base + suffix
         }
-        if (events.any { it is GharatEvent.PairPlaced }) return "جفت در دستهٔ شما نشست" + suffix
+        val placed = events.filterIsInstance<GharatEvent.PairPlaced>().lastOrNull()
+        if (placed != null) {
+            return "${placed.cards.size.fa()} کارت در دستهٔ شما نشست؛ نوبت شما ادامه دارد" + suffix
+        }
         if (events.any { it is GharatEvent.RoundScored }) return "پایان دور"
         if (events.any { it is GharatEvent.MatchFinished }) return "پایان بازی"
         return null

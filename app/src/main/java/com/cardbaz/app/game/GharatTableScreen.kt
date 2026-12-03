@@ -262,10 +262,15 @@ private fun GharatTable(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 val selection = handCards.filter { it.id in selectedIds }
-                val sameRank = selection.distinctBy { it.rank }.size == 1
-                val canAct = !inputLocked &&
-                    game.phase == Phase.PLAYER_TURN &&
-                    game.turn == human
+                val sameRank = selection.isNotEmpty() && selection.distinctBy { it.rank }.size == 1
+                val rankInHand = if (sameRank) {
+                    handCards.count { it.rank == selection.first().rank }
+                } else {
+                    0
+                }
+                val ownTop = game.collections[human]?.top
+                val groupOk = sameRank &&
+                    (selection.size >= 2 || (selection.size == 1 && ownTop?.rank == selection.first().rank))
                 HumanHand(
                     cards = handCards,
                     selectedIds = selectedIds,
@@ -280,34 +285,56 @@ private fun GharatTable(
                     }
                 )
                 Spacer(Modifier.height(6.dp))
-                when {
-                    selection.size == 1 -> CardBazPrimaryButton(
-                        text = "بازی کارت",
+                if (sameRank && rankInHand > 1) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "تعداد:",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CardBazColors.TextSecondary
+                        )
+                        (1..rankInHand).forEach { count ->
+                            CountChip(
+                                text = count.fa(),
+                                selected = selection.size == count,
+                                onClick = {
+                                    GameAudio.play(CardBazSfx.Click)
+                                    selectedIds = handCards
+                                        .filter { it.rank == selection.first().rank }
+                                        .take(count)
+                                        .map { it.id }
+                                        .toSet()
+                                }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                }
+                Row(
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CardBazPrimaryButton(
+                        text = "بازی به وسط",
                         onClick = { onPlay(selection.first()) },
-                        enabled = canAct,
-                        modifier = Modifier.padding(horizontal = 32.dp)
+                        enabled = canAct && selection.size == 1,
+                        modifier = Modifier.weight(1f)
                     )
-                    selection.size >= 2 && sameRank -> CardBazPrimaryButton(
-                        text = "نشستن ${selection.size.fa()} کارت هم‌رتبه در دستهٔ من",
+                    CardBazPrimaryButton(
+                        text = "نشستن در دستهٔ من",
                         onClick = { onPlayGroup(selection) },
-                        enabled = canAct,
-                        modifier = Modifier.padding(horizontal = 32.dp)
-                    )
-                    selection.size >= 2 -> CardBazPrimaryButton(
-                        text = "فقط کارت‌های هم‌رتبه با هم می‌نشینند",
-                        onClick = { },
-                        enabled = false,
-                        modifier = Modifier.padding(horizontal = 32.dp)
-                    )
-                    else -> CardBazPrimaryButton(
-                        text = "یک یا چند کارت انتخاب کنید",
-                        onClick = { },
-                        enabled = false,
-                        modifier = Modifier.padding(horizontal = 32.dp)
+                        enabled = canAct && groupOk,
+                        modifier = Modifier.weight(1f)
                     )
                 }
                 Text(
-                    text = "یک کارت: بازی به وسط یا غارت • چند کارت هم‌رتبه: نشستن در دستهٔ خود",
+                    text = when {
+                        selection.size >= 2 && !sameRank -> "فقط کارت‌های هم‌رتبه با هم قابل بازی‌اند"
+                        else -> "یک کارت: وسط یا غارت • هم‌رتبه‌ها: دستهٔ خود • پس از امتیاز، نوبت شما می‌ماند"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = CardBazColors.TextSecondary,
                     modifier = Modifier.padding(top = 4.dp)
@@ -418,6 +445,25 @@ private fun GharatTopBar(
             )
         }
         StatusPill("دسته: ${game.stockCount.fa()}", color = CardBazColors.Emerald300)
+    }
+}
+
+@Composable
+private fun CountChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.size(38.dp, 32.dp),
+        shape = RoundedCornerShape(50),
+        color = if (selected) CardBazColors.Gold500 else CardBazColors.SurfaceRaised,
+        border = BorderStroke(1.dp, if (selected) CardBazColors.Gold300 else CardBazColors.Gold900)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (selected) CardBazColors.Obsidian else CardBazColors.Gold300
+            )
+        }
     }
 }
 

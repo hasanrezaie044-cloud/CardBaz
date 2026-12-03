@@ -419,7 +419,7 @@ class GameEngineTest {
         assertTrue(record.collectedCards.contains(card(Rank.THREE)))
     }
     @Test
-    fun `group placement creates and extends own collection and consumes the turn`() {
+    fun `group placement creates and extends own collection and keeps the turn`() {
         val state = baseState(
             hands = mapOf(
                 Seat.SOUTH to listOf(
@@ -446,7 +446,7 @@ class GameEngineTest {
             placed.state.captureHistory.filterIsInstance<PairRecord>().single().cards
         )
         assertTrue(placed.events.any { it is GharatEvent.PairPlaced })
-        assertEquals(Seat.EAST, placed.state.turn)
+        assertEquals(Seat.SOUTH, placed.state.turn)
         assertEquals(
             listOf(card(Rank.NINE), card(Rank.NINE, Suit.HEARTS)),
             placed.state.hands.getValue(Seat.SOUTH)
@@ -690,6 +690,36 @@ class GameEngineTest {
             GameEngine.reduce(
                 state,
                 GharatCommand.PlaceGroup(Seat.SOUTH, listOf(card(Rank.FIVE, Suit.CLUBS)))
+            )
+        }
+    }
+    @Test
+    fun `a single card extends only a matching own top and keeps the turn`() {
+        val state = baseState(
+            hands = mapOf(
+                Seat.SOUTH to listOf(
+                    card(Rank.FOUR, Suit.HEARTS),
+                    card(Rank.FOUR, Suit.SPADES),
+                    card(Rank.TWO)
+                ),
+                Seat.EAST to listOf(card(Rank.NINE))
+            ),
+            collections = mapOf(Seat.SOUTH to Pile(listOf(card(Rank.FOUR))))
+        )
+        val extended = GameEngine.reduce(
+            state,
+            GharatCommand.PlaceGroup(Seat.SOUTH, listOf(card(Rank.FOUR, Suit.HEARTS)))
+        )
+        assertEquals(2, extended.state.collections.getValue(Seat.SOUTH).size)
+        assertEquals(Seat.SOUTH, extended.state.turn)
+
+        assertFailsWith<IllegalArgumentException> {
+            GameEngine.reduce(state, GharatCommand.PlaceGroup(Seat.SOUTH, listOf(card(Rank.TWO))))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            GameEngine.reduce(
+                baseState(hands = mapOf(Seat.SOUTH to listOf(card(Rank.TWO)))),
+                GharatCommand.PlaceGroup(Seat.SOUTH, listOf(card(Rank.TWO)))
             )
         }
     }

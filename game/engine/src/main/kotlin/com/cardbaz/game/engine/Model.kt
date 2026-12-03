@@ -166,7 +166,10 @@ data class GharatState(
 sealed interface GharatCommand {
     data class PlayCard(val seat: Seat, val card: Card) : GharatCommand
 
-    /** Places two to four equal-rank hand cards onto the player's own collection. */
+    /**
+     * Places one to four equal-rank hand cards onto the player's own
+     * collection. A single card may only extend a matching own top card.
+     */
     data class PlaceGroup(val seat: Seat, val cards: List<Card>) : GharatCommand
 
     data class StartNextRound(val seed: Long) : GharatCommand
