@@ -56,7 +56,9 @@ object GameEngine {
             completedTricks = state.completedTricks,
             legalCards = legalCards(state, seat),
             playerCardCounts = Seat.entries.associateWith { state.hands[it]?.size ?: 0 },
-            kittyCardsVisibleToPlayer = if (isBidder && state.phase != Phase.BIDDING) {
+            kittyCardsVisibleToPlayer = if (
+                isBidder && state.phase == Phase.KITTY_EXCHANGE
+            ) {
                 state.kitty
             } else {
                 emptySet()
@@ -348,17 +350,26 @@ object GameEngine {
     private fun determineWinner(score: Map<Team, Int>, profile: RulesProfile, bidder: Team): Team? {
         val northSouth = score.getValue(Team.NORTH_SOUTH)
         val eastWest = score.getValue(Team.EAST_WEST)
-        fun reached(value: Int) = value >= profile.targetScore || value <= profile.eliminationScore
-        val northReached = reached(northSouth)
-        val eastReached = reached(eastWest)
+        val northWon = northSouth >= profile.targetScore
+        val eastWon = eastWest >= profile.targetScore
+        val northEliminated = northSouth <= profile.eliminationScore
+        val eastEliminated = eastWest <= profile.eliminationScore
         return when {
-            northReached && eastReached -> when {
+            // Reaching the negative limit loses the match; it is not a victory.
+            northEliminated && eastEliminated -> when {
+                northSouth == eastWest -> bidder.other()
+                northSouth > eastWest -> Team.NORTH_SOUTH
+                else -> Team.EAST_WEST
+            }
+            northEliminated -> Team.EAST_WEST
+            eastEliminated -> Team.NORTH_SOUTH
+            northWon && eastWon -> when {
                 northSouth == eastWest -> bidder
                 northSouth > eastWest -> Team.NORTH_SOUTH
                 else -> Team.EAST_WEST
             }
-            northReached -> Team.NORTH_SOUTH
-            eastReached -> Team.EAST_WEST
+            northWon -> Team.NORTH_SOUTH
+            eastWon -> Team.EAST_WEST
             else -> null
         }
     }

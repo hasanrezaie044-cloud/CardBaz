@@ -183,7 +183,14 @@ class GameEngineTest {
 
         val bidder = requireNotNull(state.currentBid).seat
         val bidderView = GameEngine.observation(state, bidder)
-        assertEquals(4, bidderView.kittyCardsVisibleToPlayer.size)
+        assertTrue(bidderView.kittyCardsVisibleToPlayer.isEmpty())
+
+        val afterTrump = GameEngine.reduce(
+            state,
+            GameCommand.SelectTrump(bidder, Suit.HEARTS)
+        ).state
+        val exchangeView = GameEngine.observation(afterTrump, bidder)
+        assertEquals(4, exchangeView.kittyCardsVisibleToPlayer.size)
     }
 
     @Test
@@ -205,6 +212,18 @@ class GameEngineTest {
         assertEquals(score, next.matchScore)
         assertEquals(Phase.BIDDING, next.phase)
         assertTrue(next.hands.values.all { it.size == next.profile.handSize })
+    }
+
+    @Test
+    fun `reaching negative elimination score loses the match`() {
+        val base = stateAtTrickPlay(seed = 2026).copy(
+            matchScore = mapOf(Team.NORTH_SOUTH to 0, Team.EAST_WEST to -195),
+            currentBid = Bid(Seat.WEST, 200)
+        )
+        val finished = playRound(base)
+        assertEquals(Phase.MATCH_FINISHED, finished.phase)
+        assertEquals(Team.NORTH_SOUTH, finished.winner)
+        assertTrue(finished.matchScore.getValue(Team.EAST_WEST) <= -200)
     }
 
     @Test
