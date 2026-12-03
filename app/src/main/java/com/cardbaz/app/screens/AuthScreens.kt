@@ -60,7 +60,7 @@ fun LoginScreen(onEnter: () -> Unit) {
                     color = CardBazColors.Gold300
                 )
                 Text(
-                    text = "بازی دویست ایرانی",
+                    text = "بازی غارت ایرانی",
                     style = MaterialTheme.typography.titleMedium,
                     color = CardBazColors.TextSecondary
                 )

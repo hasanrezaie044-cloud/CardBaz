@@ -226,6 +226,7 @@ private fun GharatTable(
                     text = if (selected == null) "یک کارت انتخاب کنید" else "بازی کارت",
                     onClick = { selected?.let(onPlay) },
                     enabled = selected != null &&
+                        !inputLocked &&
                         game.phase == Phase.PLAYER_TURN &&
                         game.turn == human,
                     modifier = Modifier.padding(horizontal = 32.dp)

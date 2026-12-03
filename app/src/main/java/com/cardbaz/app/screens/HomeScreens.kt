@@ -111,9 +111,9 @@ fun DashboardScreen(
             GlassPanel(modifier = Modifier.fillMaxWidth(), borderColor = CardBazColors.Gold500.copy(alpha = 0.65f)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     CardBazLogo(size = 92.dp)
-                    Text("آماده‌ای برای یک دست دویست؟", style = MaterialTheme.typography.titleLarge)
+                    Text("آماده‌ای برای غارت؟", style = MaterialTheme.typography.titleLarge)
                     Text(
-                        "تیمی بازی کن، حکم را انتخاب کن و به ۲۰۰ برس.",
+                        "کارت هم‌رتبه را بگیر، دسته‌ها را غارت کن و به امتیاز هدف برس.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = CardBazColors.TextSecondary,
                         textAlign = TextAlign.Center,
@@ -123,7 +123,7 @@ fun DashboardScreen(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ModeMiniCard("آفلاین", "بازی با هوش مصنوعی", Icons.Default.SmartToy, onOffline, Modifier.weight(1f))
+                ModeMiniCard("بازی غارت", "۲ تا ۴ بازیکن با هوش مصنوعی", Icons.Default.SmartToy, onOffline, Modifier.weight(1f))
                 ModeMiniCard("آنلاین", "به‌زودی", Icons.Default.Wifi, onOnline, Modifier.weight(1f))
             }
             SectionTitle("دسترسی سریع")
@@ -278,8 +278,8 @@ fun CreateRoomScreen(
                 color = CardBazColors.Gold300
             )
             GlassPanel(modifier = Modifier.fillMaxWidth()) {
-                Text("قوانین: دویست", style = MaterialTheme.typography.titleMedium)
-                Text("کیتی: ۴ کارته  •  هدف: ۲۰۰ امتیاز", color = CardBazColors.TextSecondary)
+                Text("قوانین: غارت", style = MaterialTheme.typography.titleMedium)
+                Text("۵۲ کارت  •  ۴ کارت آغازین  •  هدف ۵۰۰ یا ۱۰۰۰", color = CardBazColors.TextSecondary)
             }
             SectionTitle("جای بازیکنان")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
