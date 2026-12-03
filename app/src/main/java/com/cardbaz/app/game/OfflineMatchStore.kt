@@ -72,7 +72,7 @@ class OfflineMatchStore(context: Context) {
         put("matchScore", writeTeamMap(state.matchScore))
         put("dealer", state.dealer.name)
         put("phase", state.phase.name)
-        put("hands", JSONObject().apply { state.hands.forEach { (seat, cards) -> put(seat.name, cards.toJson()) } })
+        put("hands", JSONObject().apply { state.hands.forEach { (seat, cards) -> put(seat.name, cards.cardsToJson()) } })
         put("kitty", state.kitty.cardsToJson())
         put("buried", state.buried.cardsToJson())
         put("roundSeed", state.roundSeed)
