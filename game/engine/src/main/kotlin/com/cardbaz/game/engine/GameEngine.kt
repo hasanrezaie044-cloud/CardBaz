@@ -6,7 +6,7 @@ object GameEngine {
 
     fun newMatch(rules: GharatRules = GharatRules(), seed: Long): Transition {
         val active = rules.activeSeats
-        val dealer = active[Random(seed xor 0x44EELL).nextInt(active.size)]
+        val dealer = active[Random(seed xor 0x44EEL).nextInt(active.size)]
         val firstPlayer = rules.nextSeat(dealer)
         val deck = standardDeck().shuffled(Random(seed))
         val center = Pile(deck.take(rules.initialCenterCards))
