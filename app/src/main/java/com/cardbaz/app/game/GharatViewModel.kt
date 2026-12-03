@@ -205,7 +205,7 @@ class GharatViewModel(
         val capture = events.filterIsInstance<GharatEvent.CardsCaptured>().lastOrNull()
         if (capture != null) {
             return if (capture.capture.capturer == _state.value.humanSeat) {
-                "غارت! ${capture.capture.collectedCards.size} کارت"
+                "غارت شد! ${capture.capture.collectedCards.size} کارت"
             } else {
                 "حریف غارت کرد"
             }

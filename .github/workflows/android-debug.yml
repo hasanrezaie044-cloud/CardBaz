@@ -71,18 +71,18 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish design-preview prerelease
+      - name: Publish Ghârat debug prerelease
         if: github.event_name == 'push' && github.ref == 'refs/heads/arena/cc056a13-cardbaz'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           APK=app/build/outputs/apk/debug/CardBaz-debug.apk
-          TAG=debug-design-preview
+          TAG=gharat-debug-preview
           if gh release view "${TAG}" >/dev/null 2>&1; then
             gh release delete "${TAG}" --yes --cleanup-tag
           fi
           gh release create "${TAG}" "${APK}#CardBaz-debug.apk" \
             --target "${GITHUB_SHA}" \
-            --title "DEBUG OFFLINE PREVIEW" \
-            --notes "این نسخهٔ آزمایشی CardBaz شامل بازی آفلاین با چهار سطح هوش مصنوعی و ذخیرهٔ محلی است. بخش آنلاین هنوز پیاده‌سازی نشده است. APK با کلید Debug پیش‌فرض اندروید امضا شده و انتشار نهایی نیست. | Experimental offline build with AI and local persistence. Online play is not implemented yet. Not a production release." \
+            --title "GHARAT DEBUG PREVIEW" \
+            --notes "نسخهٔ آزمایشی بازی غارت با دستهٔ ۵۲ کارتی، ۲ تا ۴ بازیکن، سه سطح هوش مصنوعی، ذخیرهٔ محلی و رابط فارسی. بخش آنلاین هنوز پیاده‌سازی نشده است. این APK با کلید Debug امضا شده و انتشار نهایی نیست. | Experimental Ghârat build with a 52-card deck, 2–4 players, three AI levels, local saves and Persian UI. Online play is not implemented. Debug-signed; not a production release." \
             --prerelease

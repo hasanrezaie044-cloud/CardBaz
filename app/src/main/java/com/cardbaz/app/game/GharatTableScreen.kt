@@ -1,6 +1,7 @@
 package com.cardbaz.app.game
 
 import android.app.Application
+import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cardbaz.app.components.fa
 import com.cardbaz.core.designsystem.CardBazBackground
@@ -105,6 +107,22 @@ private fun GharatTable(
     val human = ui.humanSeat
     var selected by remember(game.round, game.turn) { mutableStateOf<Card?>(null) }
     val anchors = rememberTableAnchors(game.rules)
+    val context = LocalContext.current
+    val reduceMotion = remember {
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f
+        ) == 0f
+    }
+    var inputLocked by remember { mutableStateOf(false) }
+    LaunchedEffect(ui.actionSerial) {
+        if (ui.actionSerial == 0 || reduceMotion) return@LaunchedEffect
+        inputLocked = true
+        val capture = ui.lastEvents.any { it is GharatEvent.CardsCaptured }
+        delay(if (capture) GharatMotion.CAPTURE_MS else GharatMotion.PLAY_MS)
+        inputLocked = false
+    }
 
     CardBazBackground {
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -198,7 +216,9 @@ private fun GharatTable(
                 HumanHand(
                     cards = game.hands[human].orEmpty(),
                     selected = selected,
-                    enabled = game.phase == Phase.PLAYER_TURN && game.turn == human,
+                    enabled = !inputLocked &&
+                        game.phase == Phase.PLAYER_TURN &&
+                        game.turn == human,
                     onSelect = { selected = it }
                 )
                 Spacer(Modifier.height(6.dp))
@@ -212,12 +232,14 @@ private fun GharatTable(
                 )
             }
 
-            CaptureAnimationLayer(
-                events = ui.lastEvents,
-                serial = ui.actionSerial,
-                anchors = resolvedAnchors,
-                modifier = Modifier.fillMaxSize()
-            )
+            if (!reduceMotion) {
+                CaptureAnimationLayer(
+                    events = ui.lastEvents,
+                    serial = ui.actionSerial,
+                    anchors = resolvedAnchors,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
 
             if (game.phase == Phase.ROUND_OVER) {
                 RoundReportDialog(game = game, onNextRound = onNextRound, onExit = onExit)
