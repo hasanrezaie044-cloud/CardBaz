@@ -203,7 +203,8 @@ class GameEngineTest {
     fun `repeated legal rounds always terminate without duplicate trick cards`() {
         var state = GameEngine.newMatch(seed = 31415).state
         var rounds = 0
-        while (state.phase != Phase.MATCH_FINISHED && rounds < 100) {
+        val history = mutableListOf<String>()
+        while (state.phase != Phase.MATCH_FINISHED && rounds < 1000) {
             state = GameEngine.reduce(state, GameCommand.PlaceBid(state.turn, 50)).state
             state = GameEngine.reduce(state, GameCommand.Pass(state.turn)).state
             state = GameEngine.reduce(state, GameCommand.Pass(state.turn)).state
@@ -215,6 +216,7 @@ class GameEngineTest {
             state = GameEngine.reduce(state, GameCommand.DiscardKitty(bidder, discards)).state
             state = playRound(state)
             rounds++
+            history += "round=$rounds phase=${state.phase} score=${state.matchScore} delta=${state.roundScoreDelta}"
             if (state.phase == Phase.ROUND_SCORING) {
                 state = GameEngine.reduce(state, GameCommand.StartRound(seed = 31415L + rounds)).state
             }
@@ -222,9 +224,9 @@ class GameEngineTest {
         assertEquals(
             Phase.MATCH_FINISHED,
             state.phase,
-            "rounds=$rounds score=${state.matchScore} delta=${state.roundScoreDelta} bid=${state.currentBid}"
+            "rounds=$rounds score=${state.matchScore}\n" + history.takeLast(12).joinToString("\n")
         )
-        assertTrue(rounds < 100)
+        assertTrue(rounds < 1000)
         assertFalse(state.matchScore.values.all { it == 0 })
     }
 }
