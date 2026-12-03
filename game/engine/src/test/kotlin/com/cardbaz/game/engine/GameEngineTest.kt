@@ -215,6 +215,17 @@ class GameEngineTest {
     }
 
     @Test
+    fun `reaching target score wins the match`() {
+        val base = stateAtTrickPlay(seed = 77).copy(
+            matchScore = mapOf(Team.NORTH_SOUTH to 200, Team.EAST_WEST to 50),
+            currentBid = Bid(Seat.SOUTH, 50)
+        )
+        val finished = playRound(base)
+        assertEquals(Phase.MATCH_FINISHED, finished.phase)
+        assertEquals(Team.NORTH_SOUTH, finished.winner)
+    }
+
+    @Test
     fun `reaching negative elimination score loses the match`() {
         val base = stateAtTrickPlay(seed = 2026).copy(
             matchScore = mapOf(Team.NORTH_SOUTH to 0, Team.EAST_WEST to -195),

@@ -124,7 +124,7 @@ fun DashboardScreen(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ModeMiniCard("آفلاین", "بازی با هوش مصنوعی", Icons.Default.SmartToy, onOffline, Modifier.weight(1f))
-                ModeMiniCard("آنلاین", "بازی با بازیکنان", Icons.Default.Wifi, onOnline, Modifier.weight(1f))
+                ModeMiniCard("آنلاین", "به‌زودی", Icons.Default.Wifi, onOnline, Modifier.weight(1f))
             }
             SectionTitle("دسترسی سریع")
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -187,10 +187,10 @@ fun ModeSelectScreen(onBack: () -> Unit, onOffline: () -> Unit, onOnline: () -> 
             )
             LargeModeCard(
                 title = "آنلاین",
-                subtitle = "ساخت اتاق، بازی با دوستان یا جستجوی حریف",
+                subtitle = "ساخت اتاق، بازی با دوستان یا جستجوی حریف — به‌زودی",
                 icon = Icons.Default.Wifi,
                 onClick = onOnline,
-                footer = { StatusPill("سرور در دسترس") }
+                footer = { StatusPill("به‌زودی", color = CardBazColors.Gold300) }
             )
         }
     }
@@ -272,6 +272,11 @@ fun CreateRoomScreen(
             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            StatusPill(
+                text = "پیش‌نمایش طراحی؛ سرور هنوز فعال نیست",
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+                color = CardBazColors.Gold300
+            )
             GlassPanel(modifier = Modifier.fillMaxWidth()) {
                 Text("قوانین: دویست", style = MaterialTheme.typography.titleMedium)
                 Text("کیتی: ۴ کارته  •  هدف: ۲۰۰ امتیاز", color = CardBazColors.TextSecondary)
@@ -293,9 +298,9 @@ fun CreateRoomScreen(
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
-            CardBazPrimaryButton("ساخت اتاق", onCreate)
-            CardBazSecondaryButton("ورود با کد دعوت", onInvite)
-            CardBazSecondaryButton("جستجوی حریف تصادفی", onMatchmaking)
+            CardBazPrimaryButton("ساخت اتاق — به‌زودی", onCreate, enabled = false)
+            CardBazSecondaryButton("ورود با کد دعوت", onInvite, enabled = false)
+            CardBazSecondaryButton("جستجوی حریف تصادفی", onMatchmaking, enabled = false)
         }
     }
 }
@@ -420,9 +425,9 @@ fun MatchmakingScreen(onBack: () -> Unit, onOpenTable: () -> Unit) {
                     Box(contentAlignment = Alignment.Center) { CardBazLogo(size = 90.dp) }
                 }
             }
-            Text("در حال جستجوی بازیکنان…", style = MaterialTheme.typography.titleLarge)
+            Text("پیش‌نمایش جستجوی بازیکنان", style = MaterialTheme.typography.titleLarge)
             Text(formatClock(seconds), style = MaterialTheme.typography.displayMedium, color = CardBazColors.Gold300)
-            StatusPill("کیفیت اتصال: خوب")
+            StatusPill("سرور به‌زودی فعال می‌شود", color = CardBazColors.Gold300)
             CardBazSecondaryButton("لغو جستجو", onBack)
             CardBazSecondaryButton("مشاهدهٔ میز نمایشی", onOpenTable)
         }

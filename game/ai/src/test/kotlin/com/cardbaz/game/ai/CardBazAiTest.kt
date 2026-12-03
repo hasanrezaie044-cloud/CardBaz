@@ -13,9 +13,11 @@ class CardBazAiTest {
     @Test
     fun `all difficulty levels complete legal matches using observations only`() {
         for (difficulty in AiDifficulty.entries) {
-            var state = GameEngine.newMatch(seed = 1000L + difficulty.ordinal).state
+            repeat(3) { run ->
+            val matchSeed = 1000L + difficulty.ordinal * 100 + run * 1000
+            var state = GameEngine.newMatch(seed = matchSeed).state
             val players = Seat.entries.associateWith { seat ->
-                CardBazAi(difficulty, seed = 1000L + difficulty.ordinal * 17 + seat.ordinal)
+                CardBazAi(difficulty, seed = matchSeed + seat.ordinal * 17L)
             }
             var actions = 0
             while (state.phase != Phase.MATCH_FINISHED && actions < 6000) {
@@ -53,8 +55,13 @@ class CardBazAiTest {
                 }
                 actions++
             }
-            assertEquals(Phase.MATCH_FINISHED, state.phase, "AI match did not finish for $difficulty")
+            assertEquals(
+                Phase.MATCH_FINISHED,
+                state.phase,
+                "AI match did not finish for $difficulty run $run"
+            )
             assertTrue(actions < 6000)
+            }
         }
     }
 
