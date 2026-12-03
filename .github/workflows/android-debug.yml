@@ -39,7 +39,7 @@ jobs:
       - name: Build and test
         run: |
           set -o pipefail
-          ./gradlew :game:engine:test :app:assembleDebug --stacktrace 2>&1 | tee /tmp/cardbaz-build.log
+          ./gradlew :game:engine:test :game:ai:test :app:assembleDebug --stacktrace 2>&1 | tee /tmp/cardbaz-build.log
 
       - name: Publish failure log for diagnosis
         if: failure()
@@ -83,6 +83,6 @@ jobs:
           fi
           gh release create "${TAG}" "${APK}#CardBaz-debug.apk" \
             --target "${GITHUB_SHA}" \
-            --title "DEBUG DESIGN PREVIEW" \
-            --notes "این نسخه فقط پیش‌نمایش طراحی CardBaz است و منطق کامل بازی را ندارد. APK با کلید Debug پیش‌فرض اندروید امضا شده و انتشار نهایی نیست. | This is a design preview only, not a production release." \
+            --title "DEBUG OFFLINE PREVIEW" \
+            --notes "این نسخهٔ آزمایشی CardBaz شامل بازی آفلاین با چهار سطح هوش مصنوعی و ذخیرهٔ محلی است. بخش آنلاین هنوز پیاده‌سازی نشده است. APK با کلید Debug پیش‌فرض اندروید امضا شده و انتشار نهایی نیست. | Experimental offline build with AI and local persistence. Online play is not implemented yet. Not a production release." \
             --prerelease

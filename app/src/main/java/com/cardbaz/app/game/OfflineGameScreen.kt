@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,8 +60,9 @@ import com.cardbaz.game.engine.Team
 
 @Composable
 fun OfflineGameScreen(difficulty: AiDifficulty, onExit: () -> Unit) {
+    val application = LocalContext.current.applicationContext as android.app.Application
     val viewModel: OfflineGameViewModel = viewModel(
-        factory = OfflineGameViewModelFactory(difficulty)
+        factory = OfflineGameViewModelFactory(application, difficulty)
     )
     val ui by viewModel.state.collectAsStateWithLifecycle()
     val game = ui.game
@@ -69,9 +71,14 @@ fun OfflineGameScreen(difficulty: AiDifficulty, onExit: () -> Unit) {
     GameBackdrop {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             OfflineTopBar(game = game, difficulty = difficulty, onBack = onExit)
-            if (ui.message != null) {
+            val statusText = when {
+                ui.restored -> "بازی ذخیره‌شده ادامه یافت"
+                ui.message != null -> ui.message
+                else -> null
+            }
+            if (statusText != null) {
                 Text(
-                    text = ui.message.orEmpty(),
+                    text = statusText,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
                     textAlign = TextAlign.Center,
                     color = CardBazColors.Gold300,

@@ -289,7 +289,7 @@ fun SettingsScreen(onBack: () -> Unit, onLogout: () -> Unit) {
             SectionTitle("عمومی")
             SettingSwitch("اعداد فارسی", persianDigits) { persianDigits = it }
             SettingAction("حریم خصوصی", "مشاهده") {}
-            SettingAction("دربارهٔ CardBaz", "نسخهٔ نمایشی") {}
+            SettingAction("دربارهٔ CardBaz", "نسخهٔ آزمایشی آفلاین") {}
             Spacer(Modifier.height(8.dp))
             CardBazSecondaryButton("خروج از حساب", onLogout)
         }

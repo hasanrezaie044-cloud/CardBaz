@@ -187,6 +187,14 @@ class GameEngineTest {
     }
 
     @Test
+    fun `start next round is rejected during an active round`() {
+        val state = GameEngine.newMatch(seed = 3).state
+        assertFailsWith<IllegalArgumentException> {
+            GameEngine.reduce(state, GameCommand.StartRound(seed = 4))
+        }
+    }
+
+    @Test
     fun `start next round keeps match score and rotates dealer`() {
         val finished = playRound(stateAtTrickPlay(seed = 77))
         if (finished.phase == Phase.MATCH_FINISHED) return

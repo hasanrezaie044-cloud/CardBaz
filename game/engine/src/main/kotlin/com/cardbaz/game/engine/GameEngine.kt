@@ -77,7 +77,7 @@ object GameEngine {
     }
 
     private fun startNextRound(state: GameState, command: GameCommand.StartRound): Transition {
-        require(state.phase != Phase.MATCH_FINISHED) { "The match is already finished." }
+        require(state.phase == Phase.ROUND_SCORING) { "A new round can only follow round scoring." }
         val nextDealer = command.dealer ?: if (state.hands.isEmpty()) state.dealer else state.dealer.next()
         return startRound(state, command.seed, nextDealer, emptyList())
     }
