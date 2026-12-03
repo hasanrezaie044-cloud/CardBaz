@@ -32,6 +32,7 @@ import com.cardbaz.app.screens.ScoresScreen
 import com.cardbaz.app.screens.SettingsScreen
 import com.cardbaz.app.screens.TrumpScreen
 import com.cardbaz.app.screens.TutorialScreen
+import com.cardbaz.game.ai.AiDifficulty
 
 @Composable
 fun CardBazApp(startRoute: String = Routes.LOGIN) {

@@ -212,8 +212,9 @@ private fun OfflineTopBar(
         Spacer(Modifier.width(6.dp))
         ScorePill("آن‌ها", game.matchScore[Team.EAST_WEST] ?: 0)
         Spacer(Modifier.weight(1f))
-        if (game.trump != null) {
-            StatusPill("حکم ${game.trump.symbol()}", color = CardBazColors.Gold300)
+        val trump = game.trump
+        if (trump != null) {
+            StatusPill("حکم ${trump.symbol()}", color = CardBazColors.Gold300)
             Spacer(Modifier.width(6.dp))
         }
         Text(
