@@ -8,8 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
-  issues: write
+  contents: write
 
 jobs:
   build:
@@ -37,24 +36,17 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build debug APK
-        run: |
-          set -o pipefail
-          ./gradlew :app:assembleDebug --stacktrace 2>&1 | tee /tmp/cardbaz-build.log
-
-      - name: Publish failure log for diagnosis
-        if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          log = Path('/tmp/cardbaz-build.log').read_text(errors='replace') if Path('/tmp/cardbaz-build.log').exists() else 'No build log found.'
-          Path('/tmp/cardbaz-issue.md').write_text('```text\n' + log[-55000:] + '\n```')
-          PY
-          gh issue create --title "CI diagnostic ${{ github.run_id }}" --body-file /tmp/cardbaz-issue.md
+        run: ./gradlew :app:assembleDebug --stacktrace
 
       - name: Rename APK
         run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/CardBaz-debug.apk
+
+      - name: Verify debug APK
+        run: |
+          APK=app/build/outputs/apk/debug/CardBaz-debug.apk
+          "${ANDROID_HOME}/build-tools/36.0.0/apksigner" verify --verbose --print-certs "${APK}"
+          "${ANDROID_HOME}/build-tools/36.0.0/aapt" dump badging "${APK}" | sed -n '1,8p'
+          sha256sum "${APK}"
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
@@ -63,3 +55,19 @@ jobs:
           path: app/build/outputs/apk/debug/CardBaz-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish design-preview prerelease
+        if: github.event_name == 'push' && github.ref == 'refs/heads/arena/cc056a13-cardbaz'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK=app/build/outputs/apk/debug/CardBaz-debug.apk
+          TAG=debug-design-preview
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release delete "${TAG}" --yes --cleanup-tag
+          fi
+          gh release create "${TAG}" "${APK}#CardBaz-debug.apk" \
+            --target "${GITHUB_SHA}" \
+            --title "DEBUG DESIGN PREVIEW" \
+            --notes "این نسخه فقط پیش‌نمایش طراحی CardBaz است و منطق کامل بازی را ندارد. APK با کلید Debug پیش‌فرض اندروید امضا شده و انتشار نهایی نیست. | This is a design preview only, not a production release." \
+            --prerelease
