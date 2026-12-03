@@ -15,13 +15,18 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val debugRoute = if (BuildConfig.DEBUG) {
+            intent?.getStringExtra("cardbaz_route").orEmpty()
+        } else {
+            ""
+        }
         setContent {
             CardBazTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = CardBazColors.Obsidian
                 ) {
-                    CardBazApp()
+                    CardBazApp(startRoute = debugRoute)
                 }
             }
         }

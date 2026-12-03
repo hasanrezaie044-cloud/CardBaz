@@ -1,7 +1,6 @@
 package com.cardbaz.app.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -121,7 +120,6 @@ private fun MatchCard(match: MatchUi) {
                     color = CardBazColors.TextSecondary
                 )
             }
-            StatusPill(if (match.won) "پیروزی" else "شکست", color = if (match.won) CardBazColors.Success else CardBazColors.Error)
         }
     }
 }

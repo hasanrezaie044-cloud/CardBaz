@@ -2,28 +2,12 @@ package com.cardbaz.app.navigation
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.SmallFloatingActionButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.cardbaz.app.BuildConfig
 import com.cardbaz.app.components.HomeTab
 import com.cardbaz.app.screens.AiLevelScreen
 import com.cardbaz.app.screens.BiddingScreen
@@ -45,21 +29,20 @@ import com.cardbaz.app.screens.ScoresScreen
 import com.cardbaz.app.screens.SettingsScreen
 import com.cardbaz.app.screens.TrumpScreen
 import com.cardbaz.app.screens.TutorialScreen
-import com.cardbaz.core.designsystem.CardBazColors
 
 @Composable
-fun CardBazApp() {
+fun CardBazApp(startRoute: String = Routes.LOGIN) {
     val navController = rememberNavController()
-    Box(Modifier.fillMaxSize()) {
-        AppNavHost(navController)
-        if (BuildConfig.DEBUG) {
-            DebugDestinationMenu(navController)
-        }
-    }
+    AppNavHost(navController, startRoute)
 }
 
 @Composable
-private fun AppNavHost(nav: NavHostController) {
+private fun AppNavHost(nav: NavHostController, startRoute: String) {
+    val firstRoute = if (startRoute in Routes.debugDestinations.map { it.first }) {
+        startRoute
+    } else {
+        Routes.LOGIN
+    }
     fun open(route: String) {
         nav.navigate(route) { launchSingleTop = true }
     }
@@ -84,7 +67,7 @@ private fun AppNavHost(nav: NavHostController) {
         }
     }
 
-    NavHost(navController = nav, startDestination = Routes.LOGIN) {
+    NavHost(navController = nav, startDestination = firstRoute) {
         composable(Routes.LOGIN) {
             LoginScreen(onEnter = {
                 nav.navigate(Routes.DASHBOARD) {
@@ -184,34 +167,6 @@ private fun AppNavHost(nav: NavHostController) {
         }
         composable(Routes.RECONNECT) {
             ReconnectScreen(onBack = { nav.popBackStack() }, onHome = ::goHome)
-        }
-    }
-}
-
-@Composable
-private fun DebugDestinationMenu(nav: NavHostController) {
-    var expanded by remember { mutableStateOf(false) }
-    Box(
-        modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp),
-        contentAlignment = Alignment.BottomStart
-    ) {
-        SmallFloatingActionButton(
-            onClick = { expanded = true },
-            containerColor = CardBazColors.SurfaceRaised,
-            contentColor = CardBazColors.Gold300
-        ) {
-            Icon(Icons.Default.BugReport, contentDescription = "فهرست صفحات نمایشی")
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            Routes.debugDestinations.forEach { (route, title) ->
-                DropdownMenuItem(
-                    text = { Text(title) },
-                    onClick = {
-                        expanded = false
-                        nav.navigate(route) { launchSingleTop = true }
-                    }
-                )
-            }
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.cardbaz.core.designsystem
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,8 +33,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -59,6 +63,31 @@ fun CardBazBackground(
                 )
             )
     ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val step = 132.dp.toPx()
+            val diamond = 11.dp.toPx()
+            var row = 0
+            var y = -step / 2f
+            while (y < size.height + step) {
+                var x = -step / 2f + if (row % 2 == 0) 0f else step / 2f
+                while (x < size.width + step) {
+                    drawRect(
+                        color = CardBazColors.Gold500.copy(alpha = 0.035f),
+                        topLeft = Offset(x - diamond / 2f, y - diamond / 2f),
+                        size = Size(diamond, diamond),
+                        style = Stroke(width = 1.2f)
+                    )
+                    drawCircle(
+                        color = CardBazColors.Emerald300.copy(alpha = 0.06f),
+                        radius = 1.6f,
+                        center = Offset(x, y)
+                    )
+                    x += step
+                }
+                y += step
+                row++
+            }
+        }
         content()
     }
 }

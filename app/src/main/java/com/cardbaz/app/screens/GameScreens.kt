@@ -242,19 +242,13 @@ fun HandScreen(onBack: () -> Unit) {
                 border = BorderStroke(1.dp, CardBazColors.Gold900)
             ) {
                 Column(Modifier.padding(top = 18.dp, bottom = 20.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
                         Text("خال شروع: دل", color = CardBazColors.Error, style = MaterialTheme.typography.titleMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            CardBazSecondaryButton(
-                                text = if (sortBySuit) "مرتب‌سازی: خال" else "مرتب‌سازی: رتبه",
-                                onClick = { sortBySuit = !sortBySuit },
-                                modifier = Modifier.width(178.dp)
-                            )
-                        }
+                        CardBazSecondaryButton(
+                            text = if (sortBySuit) "مرتب‌سازی: خال" else "مرتب‌سازی: رتبه",
+                            onClick = { sortBySuit = !sortBySuit },
+                            modifier = Modifier.padding(top = 10.dp)
+                        )
                     }
                     CardFan(
                         cards = cards,

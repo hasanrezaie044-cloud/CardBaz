@@ -15,3 +15,4 @@ dependencyResolutionManagement {
 rootProject.name = "CardBaz"
 include(":app")
 include(":core:designsystem")
+include(":game:engine")
