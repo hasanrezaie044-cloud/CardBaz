@@ -217,7 +217,7 @@ class GameEngineTest {
     @Test
     fun `reaching target score wins the match`() {
         val base = stateAtTrickPlay(seed = 77).copy(
-            matchScore = mapOf(Team.NORTH_SOUTH to 200, Team.EAST_WEST to 50),
+            matchScore = mapOf(Team.NORTH_SOUTH to 400, Team.EAST_WEST to 50),
             currentBid = Bid(Seat.SOUTH, 50)
         )
         val finished = playRound(base)
