@@ -600,4 +600,49 @@ class GameEngineTest {
         assertEquals(4, observation.collectionTopRuns[Seat.NORTH])
         assertTrue(state.collections.getValue(Seat.NORTH).isTopGroupProtected)
     }
+    @Test
+    fun `capturing grants another turn until a card lands on the center`() {
+        val state = baseState(
+            center = Pile(listOf(card(Rank.TWO), card(Rank.THREE))),
+            hands = mapOf(
+                Seat.SOUTH to listOf(card(Rank.THREE, Suit.HEARTS), card(Rank.FOUR)),
+                Seat.EAST to listOf(card(Rank.NINE))
+            )
+        )
+        val capture = GameEngine.reduce(
+            state,
+            GharatCommand.PlayCard(Seat.SOUTH, card(Rank.THREE, Suit.HEARTS))
+        ).state
+        assertEquals(Seat.SOUTH, capture.turn)
+
+        val placed = GameEngine.reduce(
+            capture,
+            GharatCommand.PlayCard(Seat.SOUTH, card(Rank.FOUR))
+        ).state
+        assertEquals(Seat.EAST, placed.turn)
+        assertEquals(Rank.FOUR, placed.center.top?.rank)
+    }
+
+    @Test
+    fun `seats without cards are skipped until the next redeal`() {
+        val state = baseState(
+            center = Pile(listOf(card(Rank.TWO))),
+            hands = mapOf(
+                Seat.SOUTH to listOf(card(Rank.FOUR)),
+                Seat.EAST to emptyList(),
+                Seat.NORTH to listOf(card(Rank.FIVE)),
+                Seat.WEST to emptyList()
+            )
+        )
+        val placed = GameEngine.reduce(
+            state,
+            GharatCommand.PlayCard(Seat.SOUTH, card(Rank.FOUR))
+        ).state
+        assertEquals(Seat.NORTH, placed.turn)
+    }
+
+    @Test
+    fun `match target defaults to two hundred`() {
+        assertEquals(200, GharatRules().targetScore)
+    }
 }

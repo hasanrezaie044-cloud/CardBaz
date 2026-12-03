@@ -43,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,6 +54,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
@@ -151,6 +153,7 @@ private fun GharatTable(
     var dragCard by remember { mutableStateOf<Card?>(null) }
     var dragPos by remember { mutableStateOf(Offset.Zero) }
     var returnFlight by remember { mutableStateOf<Pair<Card, Offset>?>(null) }
+    val dropRects = remember { mutableStateMapOf<String, Rect>() }
 
     // ---- audio lifecycle + event sfx ----
     LaunchedEffect(Unit) { GameAudio.startMusic(context) }
@@ -184,7 +187,10 @@ private fun GharatTable(
             val width = constraints.maxWidth.toFloat()
             val height = constraints.maxHeight.toFloat()
             val resolvedAnchors = anchors.resolve(width, height)
-            val zoneRadius = with(density) { 62.dp.toPx() }
+            val zoneInflate = with(density) { 22.dp.toPx() }
+            fun zoneRectFor(key: String): Rect? = dropRects[key]?.let {
+                Rect(it.left - zoneInflate, it.top - zoneInflate, it.right + zoneInflate, it.bottom + zoneInflate)
+            }
             val handCards = game.hands[human].orEmpty()
             val dragActive = dragCard != null &&
                 game.phase == Phase.PLAYER_TURN &&
@@ -193,21 +199,19 @@ private fun GharatTable(
             val zones: List<Pair<DropTarget, Rect>> = if (dragActive) {
                 val dragged = requireNotNull(dragCard)
                 buildList {
-                    add(DropTarget.Center to zoneRect(resolvedAnchors.center, zoneRadius))
+                    zoneRectFor("center")?.let { add(DropTarget.Center to it) }
                     game.activeSeats.filter { it != human }.forEach { seat ->
                         val pile = game.collections[seat]
                         if (pile?.top?.rank == dragged.rank &&
                             !pile.isTopGroupProtected &&
                             game.rules.canCaptureCollection(human, seat)
                         ) {
-                            val at = resolvedAnchors.collections[seat] ?: resolvedAnchors.center
-                            add(DropTarget.Steal(seat) to zoneRect(at, zoneRadius))
+                            zoneRectFor("seat-${seat.name}")?.let { add(DropTarget.Steal(seat) to it) }
                         }
                     }
                     val twin = handCards.firstOrNull { it.rank == dragged.rank && it != dragged }
                     if (twin != null) {
-                        val at = resolvedAnchors.collections[human] ?: resolvedAnchors.center
-                        add(DropTarget.OwnPair(twin) to zoneRect(at, zoneRadius))
+                        zoneRectFor("own")?.let { add(DropTarget.OwnPair(twin) to it) }
                     }
                 }
             } else {
@@ -229,6 +233,7 @@ private fun GharatTable(
                     game = game,
                     seat = Seat.NORTH,
                     reduceMotion = reduceMotion,
+                    reportBounds = { dropRects["seat-NORTH"] = it },
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = 74.dp)
                 )
             }
@@ -237,7 +242,8 @@ private fun GharatTable(
                     game = game,
                     seat = Seat.WEST,
                     reduceMotion = reduceMotion,
-                    modifier = Modifier.align(Alignment.CenterStart).padding(start = 4.dp).offset(y = (-40).dp)
+                    reportBounds = { dropRects["seat-WEST"] = it },
+                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp).offset(y = (-40).dp)
                 )
             }
             if (Seat.EAST in opponents) {
@@ -245,12 +251,14 @@ private fun GharatTable(
                     game = game,
                     seat = Seat.EAST,
                     reduceMotion = reduceMotion,
-                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp).offset(y = (-40).dp)
+                    reportBounds = { dropRects["seat-EAST"] = it },
+                    modifier = Modifier.align(Alignment.CenterStart).padding(start = 4.dp).offset(y = (-40).dp)
                 )
             }
 
             CenterTable(
                 game = game,
+                reportBounds = { dropRects["center"] = it },
                 modifier = Modifier.align(Alignment.Center).offset(y = (-38).dp)
             )
 
@@ -268,7 +276,8 @@ private fun GharatTable(
                     cardHeight = 76.dp,
                     highlighted = game.turn == human,
                     protected = game.collections[human]?.isTopGroupProtected == true,
-                    animateLock = !reduceMotion
+                    animateLock = !reduceMotion,
+                    reportBounds = { dropRects["own"] = it }
                 )
                 Text(
                     text = "امتیاز این دور: ${(game.roundPoints[human] ?: 0).fa()}  •  مجموع: ${(game.matchPoints[human] ?: 0).fa()}",
@@ -487,6 +496,7 @@ private fun OpponentPanel(
     game: GharatState,
     seat: Seat,
     reduceMotion: Boolean,
+    reportBounds: ((Rect) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -521,14 +531,19 @@ private fun OpponentPanel(
                 cardHeight = 56.dp,
                 highlighted = game.turn == seat,
                 protected = game.collections[seat]?.isTopGroupProtected == true,
-                animateLock = !reduceMotion
+                animateLock = !reduceMotion,
+                reportBounds = reportBounds
             )
         }
     }
 }
 
 @Composable
-private fun CenterTable(game: GharatState, modifier: Modifier = Modifier) {
+private fun CenterTable(
+    game: GharatState,
+    reportBounds: ((Rect) -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -540,7 +555,8 @@ private fun CenterTable(game: GharatState, modifier: Modifier = Modifier) {
             count = game.center.size,
             cardWidth = 58.dp,
             cardHeight = 84.dp,
-            highlighted = false
+            highlighted = false,
+            reportBounds = reportBounds
         )
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             PlayingCard(
@@ -569,6 +585,7 @@ private fun CollectionPile(
     highlighted: Boolean,
     protected: Boolean = false,
     animateLock: Boolean = false,
+    reportBounds: ((Rect) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val lockPulse = if (protected && animateLock) {
@@ -597,7 +614,12 @@ private fun CollectionPile(
                 modifier = Modifier.padding(bottom = 3.dp)
             )
         }
-        Box(contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier.onGloballyPositioned { coords ->
+                reportBounds?.invoke(coords.boundsInRoot())
+            },
+            contentAlignment = Alignment.Center
+        ) {
             if (protected) {
                 Surface(
                     modifier = Modifier.size(cardWidth + 9.dp, cardHeight + 9.dp),
@@ -778,13 +800,6 @@ private sealed interface DropTarget {
     data class Steal(val seat: Seat) : DropTarget
     data class OwnPair(val twin: Card) : DropTarget
 }
-
-private fun zoneRect(center: Offset, radius: Float): Rect = Rect(
-    left = center.x - radius,
-    top = center.y - radius * 1.2f,
-    right = center.x + radius,
-    bottom = center.y + radius * 1.2f
-)
 
 @Composable
 private fun DropZoneLayer(

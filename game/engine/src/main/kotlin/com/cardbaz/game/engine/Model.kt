@@ -45,7 +45,7 @@ enum class Team { A, B }
 data class GharatRules(
     val playerCount: Int = 4,
     val teamMode: Boolean = false,
-    val targetScore: Int = 500,
+    val targetScore: Int = 200,
     val handSize: Int = 4,
     val initialCenterCards: Int = 4,
     val playedCardOnTop: Boolean = true,

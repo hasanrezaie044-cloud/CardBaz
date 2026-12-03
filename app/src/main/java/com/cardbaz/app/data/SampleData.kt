@@ -18,11 +18,11 @@ data class LeaderUi(
 
 object SampleData {
     val history = listOf(
-        MatchUi(1, true, 520, 465, false, "امروز", 5),
-        MatchUi(2, false, 480, 510, true, "امروز", 6),
-        MatchUi(3, true, 1035, 820, false, "دیروز", 9),
-        MatchUi(4, true, 505, 490, true, "دیروز", 5),
-        MatchUi(5, false, 410, 530, false, "شنبه", 6)
+        MatchUi(1, true, 210, 185, false, "امروز", 5),
+        MatchUi(2, false, 180, 205, true, "امروز", 6),
+        MatchUi(3, true, 235, 160, false, "دیروز", 9),
+        MatchUi(4, true, 200, 195, true, "دیروز", 5),
+        MatchUi(5, false, 170, 215, false, "شنبه", 6)
     )
 
     val leaders = listOf(

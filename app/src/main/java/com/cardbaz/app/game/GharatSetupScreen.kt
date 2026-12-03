@@ -48,7 +48,7 @@ fun GharatSetupScreen(
     val saved = remember { GharatStore(context).load() }
     var playerCount by remember { mutableIntStateOf(4) }
     var teamMode by remember { mutableStateOf(false) }
-    var targetScore by remember { mutableIntStateOf(500) }
+    val targetScore = 200
     var difficulty by remember { mutableStateOf(AiDifficulty.MEDIUM) }
 
     val rules = GharatRules(
@@ -140,16 +140,7 @@ fun GharatSetupScreen(
             }
 
             SectionTitle("امتیاز هدف")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(500, 1000).forEach { target ->
-                    ChoiceChip(
-                        text = target.fa(),
-                        selected = targetScore == target,
-                        modifier = Modifier.weight(1f),
-                        onClick = { targetScore = target }
-                    )
-                }
-            }
+            StatusPill(text = "۲۰۰ امتیاز", color = CardBazColors.Gold300)
 
             SectionTitle("درجهٔ سختی")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -279,7 +279,7 @@ fun CreateRoomScreen(
             )
             GlassPanel(modifier = Modifier.fillMaxWidth()) {
                 Text("قوانین: غارت", style = MaterialTheme.typography.titleMedium)
-                Text("۵۲ کارت  •  ۴ کارت آغازین  •  هدف ۵۰۰ یا ۱۰۰۰", color = CardBazColors.TextSecondary)
+                Text("۵۲ کارت  •  ۴ کارت آغازین  •  هدف ۲۰۰", color = CardBazColors.TextSecondary)
             }
             SectionTitle("جای بازیکنان")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {

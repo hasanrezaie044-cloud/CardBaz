@@ -109,7 +109,12 @@ private fun FaceUpCard(card: CardUi) {
                     style = MaterialTheme.typography.displayMedium
                 )
                 CardRank.JACK, CardRank.QUEEN, CardRank.KING -> CourtMedallion(card)
-                else -> PipField(card, color)
+                else -> Text(
+                    text = card.suit.symbol,
+                    modifier = Modifier.align(Alignment.Center),
+                    color = color,
+                    style = MaterialTheme.typography.displayMedium
+                )
             }
         }
     }
@@ -158,89 +163,6 @@ private fun BoxScope.CourtMedallion(card: CardUi) {
                 style = MaterialTheme.typography.titleMedium
             )
         }
-    }
-}
-
-/** Classic pip arrangements; bottom-half pips are rotated like real cards. */
-private val pipLayouts: Map<CardRank, List<Pair<Float, Float>>> = mapOf(
-    CardRank.TWO to listOf(0.5f to 0.14f, 0.5f to 0.86f),
-    CardRank.THREE to listOf(0.5f to 0.14f, 0.5f to 0.5f, 0.5f to 0.86f),
-    CardRank.FOUR to listOf(
-        0.24f to 0.14f, 0.76f to 0.14f, 0.24f to 0.86f, 0.76f to 0.86f
-    ),
-    CardRank.FIVE to listOf(
-        0.24f to 0.14f, 0.76f to 0.14f, 0.5f to 0.5f, 0.24f to 0.86f, 0.76f to 0.86f
-    ),
-    CardRank.SIX to listOf(
-        0.24f to 0.14f, 0.76f to 0.14f, 0.24f to 0.5f, 0.76f to 0.5f,
-        0.24f to 0.86f, 0.76f to 0.86f
-    ),
-    CardRank.SEVEN to listOf(
-        0.24f to 0.14f, 0.76f to 0.14f, 0.5f to 0.32f, 0.24f to 0.5f, 0.76f to 0.5f,
-        0.24f to 0.86f, 0.76f to 0.86f
-    ),
-    CardRank.EIGHT to listOf(
-        0.24f to 0.14f, 0.76f to 0.14f, 0.5f to 0.32f, 0.24f to 0.5f, 0.76f to 0.5f,
-        0.5f to 0.68f, 0.24f to 0.86f, 0.76f to 0.86f
-    ),
-    CardRank.NINE to listOf(
-        0.24f to 0.12f, 0.76f to 0.12f, 0.24f to 0.37f, 0.76f to 0.37f, 0.5f to 0.5f,
-        0.24f to 0.63f, 0.76f to 0.63f, 0.24f to 0.88f, 0.76f to 0.88f
-    ),
-    CardRank.TEN to listOf(
-        0.24f to 0.12f, 0.76f to 0.12f, 0.5f to 0.245f, 0.24f to 0.37f, 0.76f to 0.37f,
-        0.24f to 0.63f, 0.76f to 0.63f, 0.5f to 0.755f, 0.24f to 0.88f, 0.76f to 0.88f
-    )
-)
-
-@Composable
-private fun BoxScope.PipField(card: CardUi, color: Color) {
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val pip = minOf(maxWidth, maxHeight) * 0.24f
-        pipLayouts.getValue(card.rank).forEach { (fx, fy) ->
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .offset(x = (maxWidth - pip) * fx, y = (maxHeight - pip) * fy)
-                    .size(pip)
-                    .graphicsLayer { if (fy > 0.5f) rotationZ = 180f },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = card.suit.symbol,
-                    color = color,
-                    style = MaterialTheme.typography.titleMedium
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CardBackPattern() {
-    Canvas(modifier = Modifier.fillMaxSize().padding(5.dp)) {
-        drawRoundRect(color = CardBazColors.Emerald950, cornerRadius = androidx.compose.ui.geometry.CornerRadius(8f, 8f))
-        val step = size.width / 6f
-        var x = -size.height
-        while (x < size.width + size.height) {
-            drawLine(
-                color = CardBazColors.Gold500.copy(alpha = 0.18f),
-                start = Offset(x, 0f),
-                end = Offset(x + size.height, size.height),
-                strokeWidth = 2f
-            )
-            x += step
-        }
-        drawCircle(
-            color = CardBazColors.Gold500.copy(alpha = 0.34f),
-            radius = size.minDimension * 0.22f,
-            center = center
-        )
-        drawCircle(
-            color = CardBazColors.Emerald700,
-            radius = size.minDimension * 0.15f,
-            center = center
-        )
     }
 }
 

@@ -100,7 +100,7 @@ private fun AppNavHost(nav: NavHostController, startRoute: String) {
             val args = entry.arguments
             val players = (args?.getInt("players") ?: 4).coerceIn(2, 4)
             val team = (args?.getBoolean("team") ?: false) && players == 4
-            val target = (args?.getInt("target") ?: 500).coerceIn(50, 5000)
+            val target = (args?.getInt("target") ?: 200).coerceIn(50, 5000)
             val difficultyIndex = (args?.getInt("difficulty") ?: AiDifficulty.MEDIUM.ordinal)
                 .coerceIn(0, AiDifficulty.entries.lastIndex)
             val resume = args?.getBoolean("resume") ?: false

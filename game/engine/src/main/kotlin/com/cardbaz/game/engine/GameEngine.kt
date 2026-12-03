@@ -141,7 +141,8 @@ object GameEngine {
             collections = collections,
             captureHistory = history
         )
-        return advanceAfterPlay(afterPlay, events)
+        val captured = centerMatches || matchingCollections.isNotEmpty()
+        return advanceAfterPlay(afterPlay, events, keepTurn = captured)
     }
 
     private fun placePair(state: GharatState, command: GharatCommand.PlacePair): Transition {
@@ -167,7 +168,7 @@ object GameEngine {
             captureHistory = state.captureHistory +
                 PairRecord(command.seat, listOf(command.first, command.second))
         )
-        return advanceAfterPlay(afterPlay, events)
+        return advanceAfterPlay(afterPlay, events, keepTurn = false)
     }
 
     /** Emits GroupProtected for piles whose top group became a locked four. */
@@ -184,14 +185,28 @@ object GameEngine {
         }
     }
 
+    /**
+     * A capturing player keeps the turn (extra turn) until a play lands a card
+     * on the center; seats without cards are skipped until the next redeal.
+     */
+    private fun nextTurnSeat(state: GharatState, keepTurn: Boolean): Seat {
+        if (keepTurn && state.hands[state.turn]?.isNotEmpty() == true) return state.turn
+        var candidate = state.rules.nextSeat(state.turn)
+        repeat(state.activeSeats.size) {
+            if (state.hands[candidate]?.isNotEmpty() == true) return candidate
+            candidate = state.rules.nextSeat(candidate)
+        }
+        return state.turn
+    }
+
     private fun advanceAfterPlay(
         state: GharatState,
-        priorEvents: MutableList<GharatEvent>
+        priorEvents: MutableList<GharatEvent>,
+        keepTurn: Boolean
     ): Transition {
-        val nextTurn = state.rules.nextSeat(state.turn)
         val allHandsEmpty = state.activeSeats.all { state.hands[it].isNullOrEmpty() }
         if (!allHandsEmpty) {
-            return Transition(state.copy(turn = nextTurn), priorEvents)
+            return Transition(state.copy(turn = nextTurnSeat(state, keepTurn)), priorEvents)
         }
 
         if (state.stock.isNotEmpty()) {
@@ -208,12 +223,9 @@ object GameEngine {
             val events = priorEvents + GharatEvent.CardsDealt(
                 state.activeSeats.associateWith { state.rules.handSize }
             )
+            val redealt = state.copy(hands = hands, stock = stock)
             return Transition(
-                state.copy(
-                    hands = hands,
-                    stock = stock,
-                    turn = nextTurn
-                ),
+                redealt.copy(turn = nextTurnSeat(redealt, keepTurn)),
                 events
             )
         }
