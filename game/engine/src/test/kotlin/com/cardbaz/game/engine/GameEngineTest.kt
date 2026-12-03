@@ -28,8 +28,8 @@ class GameEngineTest {
         turn = turn,
         stock = stock,
         center = center,
-        hands = hands,
-        collections = collections,
+        hands = rules.activeSeats.associateWith { hands[it].orEmpty() },
+        collections = rules.activeSeats.associateWith { collections[it] ?: Pile() },
         roundPoints = emptyMap(),
         matchPoints = matchPoints
     )
