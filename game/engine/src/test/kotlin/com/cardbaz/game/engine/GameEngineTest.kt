@@ -156,6 +156,7 @@ class GameEngineTest {
         )
         assertEquals(Seat.NORTH, GameEngine.trickWinner(noTrump, trump = null))
         val withTrump = noTrump.toMutableList().also {
+            it[1] = TrickPlay(Seat.WEST, Card(Rank.ACE, Suit.HEARTS))
             it[3] = TrickPlay(Seat.EAST, Card(Rank.FIVE, Suit.SPADES))
         }
         assertEquals(Seat.EAST, GameEngine.trickWinner(withTrump, trump = Suit.SPADES))
@@ -218,7 +219,11 @@ class GameEngineTest {
                 state = GameEngine.reduce(state, GameCommand.StartRound(seed = 31415L + rounds)).state
             }
         }
-        assertEquals(Phase.MATCH_FINISHED, state.phase)
+        assertEquals(
+            Phase.MATCH_FINISHED,
+            state.phase,
+            "rounds=$rounds score=${state.matchScore} delta=${state.roundScoreDelta} bid=${state.currentBid}"
+        )
         assertTrue(rounds < 100)
         assertFalse(state.matchScore.values.all { it == 0 })
     }
