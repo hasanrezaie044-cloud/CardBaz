@@ -9,6 +9,9 @@ object Routes {
     const val INVITE_CODE = "invite_code"
     const val MATCHMAKING = "matchmaking"
     const val GAME_TABLE = "game_table"
+    const val OFFLINE_GAME = "offline_game/{level}"
+
+    fun offlineGame(level: Int): String = "offline_game/$level"
     const val HAND = "hand"
     const val BIDDING = "bidding"
     const val TRUMP = "trump"

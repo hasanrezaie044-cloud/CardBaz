@@ -5,10 +5,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.cardbaz.app.components.HomeTab
+import com.cardbaz.app.game.OfflineGameScreen
 import com.cardbaz.app.screens.AiLevelScreen
 import com.cardbaz.app.screens.BiddingScreen
 import com.cardbaz.app.screens.CreateRoomScreen
@@ -93,7 +96,20 @@ private fun AppNavHost(nav: NavHostController, startRoute: String) {
             )
         }
         composable(Routes.AI_LEVEL) {
-            AiLevelScreen(onBack = { nav.popBackStack() }, onStart = { open(Routes.GAME_TABLE) })
+            AiLevelScreen(
+                onBack = { nav.popBackStack() },
+                onStart = { level -> open(Routes.offlineGame(level)) }
+            )
+        }
+        composable(
+            route = Routes.OFFLINE_GAME,
+            arguments = listOf(navArgument("level") { type = NavType.IntType })
+        ) { entry ->
+            val level = (entry.arguments?.getInt("level") ?: 2).coerceIn(0, AiDifficulty.entries.lastIndex)
+            OfflineGameScreen(
+                difficulty = AiDifficulty.entries[level],
+                onExit = { nav.popBackStack() }
+            )
         }
         composable(Routes.CREATE_ROOM) {
             CreateRoomScreen(

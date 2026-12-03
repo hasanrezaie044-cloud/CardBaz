@@ -221,7 +221,7 @@ private fun LargeModeCard(
 }
 
 @Composable
-fun AiLevelScreen(onBack: () -> Unit, onStart: () -> Unit) {
+fun AiLevelScreen(onBack: () -> Unit, onStart: (Int) -> Unit) {
     val levels = listOf(
         Triple("مبتدایی", "آرام و آموزشی", "مناسب آشنایی با قوانین"),
         Triple("متوسط", "بازی متعادل", "حافظهٔ کارت و همکاری تیمی"),
@@ -255,7 +255,7 @@ fun AiLevelScreen(onBack: () -> Unit, onStart: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = CardBazColors.TextMuted
             )
-            CardBazPrimaryButton("شروع بازی", onStart)
+            CardBazPrimaryButton("شروع بازی", { onStart(selected) })
         }
     }
 }

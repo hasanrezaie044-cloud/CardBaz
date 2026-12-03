@@ -175,6 +175,7 @@ data class Transition(
 /** Sanitized information available to one player or AI. */
 data class PlayerObservation(
     val seat: Seat,
+    val profile: RulesProfile,
     val hand: Set<Card>,
     val phase: Phase,
     val dealer: Seat,

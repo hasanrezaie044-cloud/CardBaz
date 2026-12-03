@@ -43,6 +43,7 @@ object GameEngine {
         val isBidder = state.currentBid?.seat == seat
         return PlayerObservation(
             seat = seat,
+            profile = state.profile,
             hand = state.hands[seat].orEmpty(),
             phase = state.phase,
             dealer = state.dealer,
