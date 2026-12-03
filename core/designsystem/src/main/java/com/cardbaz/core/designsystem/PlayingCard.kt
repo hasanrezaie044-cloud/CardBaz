@@ -167,6 +167,34 @@ private fun BoxScope.CourtMedallion(card: CardUi) {
 }
 
 @Composable
+private fun CardBackPattern() {
+    Canvas(modifier = Modifier.fillMaxSize().padding(5.dp)) {
+        drawRoundRect(color = CardBazColors.Emerald950, cornerRadius = androidx.compose.ui.geometry.CornerRadius(8f, 8f))
+        val step = size.width / 6f
+        var x = -size.height
+        while (x < size.width + size.height) {
+            drawLine(
+                color = CardBazColors.Gold500.copy(alpha = 0.18f),
+                start = Offset(x, 0f),
+                end = Offset(x + size.height, size.height),
+                strokeWidth = 2f
+            )
+            x += step
+        }
+        drawCircle(
+            color = CardBazColors.Gold500.copy(alpha = 0.34f),
+            radius = size.minDimension * 0.22f,
+            center = center
+        )
+        drawCircle(
+            color = CardBazColors.Emerald700,
+            radius = size.minDimension * 0.15f,
+            center = center
+        )
+    }
+}
+
+@Composable
 fun CardFan(
     cards: List<CardUi>,
     modifier: Modifier = Modifier,
