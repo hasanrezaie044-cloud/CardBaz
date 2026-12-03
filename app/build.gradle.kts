@@ -12,8 +12,8 @@ android {
         applicationId = "com.cardbaz.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0-offline"
+        versionCode = 3
+        versionName = "0.3.0-gharat"
         vectorDrawables.useSupportLibrary = true
     }
 

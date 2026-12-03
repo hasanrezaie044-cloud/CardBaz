@@ -128,7 +128,7 @@ fun DashboardScreen(
             }
             SectionTitle("دسترسی سریع")
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                QuickAction("ساخت اتاق", Icons.Default.Add, onOnline, Modifier.weight(1f))
+                QuickAction("بازی جدید", Icons.Default.Add, onStart, Modifier.weight(1f))
                 QuickAction("آموزش قوانین", Icons.Default.Info, onTutorial, Modifier.weight(1f))
             }
         }

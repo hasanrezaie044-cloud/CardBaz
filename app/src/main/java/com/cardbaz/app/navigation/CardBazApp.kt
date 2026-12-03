@@ -1,9 +1,6 @@
 package com.cardbaz.app.navigation
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -11,28 +8,17 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.cardbaz.app.components.HomeTab
-import com.cardbaz.app.game.OfflineGameScreen
-import com.cardbaz.app.screens.AiLevelScreen
-import com.cardbaz.app.screens.BiddingScreen
-import com.cardbaz.app.screens.CreateRoomScreen
+import com.cardbaz.app.game.GharatSetupScreen
+import com.cardbaz.app.game.GharatTableScreen
 import com.cardbaz.app.screens.DashboardScreen
-import com.cardbaz.app.screens.GameTableScreen
-import com.cardbaz.app.screens.HandScreen
 import com.cardbaz.app.screens.HistoryScreen
-import com.cardbaz.app.screens.InviteCodeScreen
-import com.cardbaz.app.screens.KittyScreen
 import com.cardbaz.app.screens.LeaderboardScreen
 import com.cardbaz.app.screens.LoginScreen
-import com.cardbaz.app.screens.MatchmakingScreen
-import com.cardbaz.app.screens.ModeSelectScreen
 import com.cardbaz.app.screens.ProfileScreen
-import com.cardbaz.app.screens.ReconnectScreen
-import com.cardbaz.app.screens.ResultScreen
-import com.cardbaz.app.screens.ScoresScreen
 import com.cardbaz.app.screens.SettingsScreen
-import com.cardbaz.app.screens.TrumpScreen
 import com.cardbaz.app.screens.TutorialScreen
 import com.cardbaz.game.ai.AiDifficulty
+import com.cardbaz.game.engine.GharatRules
 
 @Composable
 fun CardBazApp(startRoute: String = Routes.LOGIN) {
@@ -47,6 +33,7 @@ private fun AppNavHost(nav: NavHostController, startRoute: String) {
     } else {
         Routes.LOGIN
     }
+
     fun open(route: String) {
         nav.navigate(route) { launchSingleTop = true }
     }
@@ -81,80 +68,51 @@ private fun AppNavHost(nav: NavHostController, startRoute: String) {
         }
         composable(Routes.DASHBOARD) {
             DashboardScreen(
-                onStart = { open(Routes.MODE) },
-                onOffline = { open(Routes.AI_LEVEL) },
-                onOnline = { open(Routes.CREATE_ROOM) },
+                onStart = { open(Routes.SETUP) },
+                onOffline = { open(Routes.SETUP) },
+                onOnline = { open(Routes.SETUP) },
                 onTab = ::homeTab,
                 onSettings = { open(Routes.SETTINGS) },
                 onTutorial = { open(Routes.TUTORIAL) }
             )
         }
-        composable(Routes.MODE) {
-            ModeSelectScreen(
+        composable(Routes.SETUP) {
+            GharatSetupScreen(
                 onBack = { nav.popBackStack() },
-                onOffline = { open(Routes.AI_LEVEL) },
-                onOnline = { open(Routes.CREATE_ROOM) }
-            )
-        }
-        composable(Routes.AI_LEVEL) {
-            AiLevelScreen(
-                onBack = { nav.popBackStack() },
-                onStart = { level -> open(Routes.offlineGame(level)) }
+                onStart = { rules, difficulty, resume ->
+                    nav.navigate(Routes.gharatGame(rules, difficulty, resume)) {
+                        launchSingleTop = true
+                    }
+                }
             )
         }
         composable(
-            route = Routes.OFFLINE_GAME,
-            arguments = listOf(navArgument("level") { type = NavType.IntType })
+            route = Routes.GHARAT_GAME,
+            arguments = listOf(
+                navArgument("players") { type = NavType.IntType },
+                navArgument("team") { type = NavType.BoolType },
+                navArgument("target") { type = NavType.IntType },
+                navArgument("difficulty") { type = NavType.IntType },
+                navArgument("resume") { type = NavType.BoolType }
+            )
         ) { entry ->
-            val level = (entry.arguments?.getInt("level") ?: 2).coerceIn(0, AiDifficulty.entries.lastIndex)
-            OfflineGameScreen(
-                difficulty = AiDifficulty.entries[level],
-                onExit = { nav.popBackStack() }
+            val args = entry.arguments
+            val players = (args?.getInt("players") ?: 4).coerceIn(2, 4)
+            val team = (args?.getBoolean("team") ?: false) && players == 4
+            val target = (args?.getInt("target") ?: 500).coerceIn(50, 5000)
+            val difficultyIndex = (args?.getInt("difficulty") ?: AiDifficulty.MEDIUM.ordinal)
+                .coerceIn(0, AiDifficulty.entries.lastIndex)
+            val resume = args?.getBoolean("resume") ?: false
+            GharatTableScreen(
+                rules = GharatRules(
+                    playerCount = players,
+                    teamMode = team,
+                    targetScore = target
+                ),
+                difficulty = AiDifficulty.entries[difficultyIndex],
+                resume = resume,
+                onExit = ::goHome
             )
-        }
-        composable(Routes.CREATE_ROOM) {
-            CreateRoomScreen(
-                onBack = { nav.popBackStack() },
-                onCreate = { open(Routes.GAME_TABLE) },
-                onInvite = { open(Routes.INVITE_CODE) },
-                onMatchmaking = { open(Routes.MATCHMAKING) }
-            )
-        }
-        composable(Routes.INVITE_CODE) {
-            InviteCodeScreen(onBack = { nav.popBackStack() }, onJoin = { open(Routes.GAME_TABLE) })
-        }
-        composable(Routes.MATCHMAKING) {
-            MatchmakingScreen(onBack = { nav.popBackStack() }, onOpenTable = { open(Routes.GAME_TABLE) })
-        }
-        composable(Routes.GAME_TABLE) {
-            GameTableScreen(
-                onBack = { nav.popBackStack() },
-                onHand = { open(Routes.HAND) },
-                onReconnect = { open(Routes.RECONNECT) },
-                onScores = { open(Routes.SCORES) }
-            )
-        }
-        composable(Routes.HAND) {
-            HandScreen(onBack = { nav.popBackStack() })
-        }
-        composable(Routes.BIDDING) {
-            BiddingScreen(
-                onBack = { nav.popBackStack() },
-                onConfirm = { open(Routes.TRUMP) },
-                onPass = { nav.popBackStack() }
-            )
-        }
-        composable(Routes.TRUMP) {
-            TrumpScreen(onBack = { nav.popBackStack() }, onConfirm = { open(Routes.KITTY) })
-        }
-        composable(Routes.KITTY) {
-            KittyScreen(onBack = { nav.popBackStack() }, onConfirm = { open(Routes.SCORES) })
-        }
-        composable(Routes.SCORES) {
-            ScoresScreen(onBack = { nav.popBackStack() }, onContinue = { open(Routes.RESULT) })
-        }
-        composable(Routes.RESULT) {
-            ResultScreen(onHome = ::goHome, onRematch = { open(Routes.GAME_TABLE) })
         }
         composable(Routes.HISTORY) {
             HistoryScreen(onBack = { nav.popBackStack() }, onTab = ::homeTab)
@@ -181,9 +139,6 @@ private fun AppNavHost(nav: NavHostController, startRoute: String) {
         }
         composable(Routes.TUTORIAL) {
             TutorialScreen(onBack = { nav.popBackStack() })
-        }
-        composable(Routes.RECONNECT) {
-            ReconnectScreen(onBack = { nav.popBackStack() }, onHome = ::goHome)
         }
     }
 }

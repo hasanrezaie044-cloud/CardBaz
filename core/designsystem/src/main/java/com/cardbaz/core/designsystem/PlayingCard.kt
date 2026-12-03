@@ -36,8 +36,9 @@ enum class CardSuit(val symbol: String, val isRed: Boolean) {
 }
 
 enum class CardRank(val label: String) {
-    FIVE("۵"), SIX("۶"), SEVEN("۷"), EIGHT("۸"), NINE("۹"),
-    TEN("۱۰"), JACK("J"), QUEEN("Q"), KING("K"), ACE("A")
+    TWO("۲"), THREE("۳"), FOUR("۴"), FIVE("۵"), SIX("۶"),
+    SEVEN("۷"), EIGHT("۸"), NINE("۹"), TEN("۱۰"),
+    JACK("J"), QUEEN("Q"), KING("K"), ACE("A")
 }
 
 data class CardUi(

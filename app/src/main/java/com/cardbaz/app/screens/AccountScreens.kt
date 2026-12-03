@@ -328,14 +328,14 @@ private fun SettingAction(title: String, value: String, onClick: () -> Unit) {
 @Composable
 fun TutorialScreen(onBack: () -> Unit) {
     val lessons = listOf(
-        "آشنایی با کارت‌ها",
-        "مزایده",
-        "انتخاب حکم",
-        "کیتی و تعویض",
-        "پیروی از خال",
+        "دستهٔ ۵۲ کارتی",
+        "شروع و تقسیم کارت",
+        "گرفتن از وسط",
+        "غارت دستهٔ حریف",
+        "غارت زنجیره‌ای",
         "امتیازشماری"
     )
-    var active by remember { mutableIntStateOf(2) }
+    var active by remember { mutableIntStateOf(0) }
     CardBazScreen(title = "آموزش قوانین", onBack = onBack) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -366,12 +366,12 @@ fun TutorialScreen(onBack: () -> Unit) {
                             if (index == active) {
                                 Text(
                                     when (index) {
-                                        0 -> "قدرت کارت‌ها از آس تا پنج و ارزش امتیازی آن‌ها"
-                                        1 -> "حداقل پیشنهاد، افزایش پلکانی و سه پاس"
-                                        2 -> "برندهٔ مزایده خال حکم را انتخاب می‌کند"
-                                        3 -> "دریافت کیتی و کنار گذاشتن چهار کارت"
-                                        4 -> "اگر خال شروع را دارید، باید همان خال را بازی کنید."
-                                        else -> "امتیاز کارت‌ها، قرارداد و شرایط برد"
+                                        0 -> "از ۲ تا آس؛ خال فقط برای نمایش است و در تطبیق نقشی ندارد."
+                                        1 -> "چهار کارت وسط و چهار کارت برای هر بازیکن؛ فقط روی کارت وسط باز است."
+                                        2 -> "اگر رتبهٔ کارت شما با روی کارت وسط یکی باشد، کارت‌های هم‌رتبهٔ پیاپی را برمی‌دارید."
+                                        3 -> "رتبهٔ کارت با روی دستهٔ هر حریف را هم مقایسه کنید؛ دستهٔ خودتان غارت نمی‌شود."
+                                        4 -> "کارت‌های هم‌رتبهٔ پیاپی زیر کارت گرفته‌شده نیز منتقل می‌شوند و کارت شما روی دسته می‌نشیند."
+                                        else -> "۲ تا ۱۰: پنج امتیاز؛ سرباز/بی‌بی/شاه: ده؛ آس: بیست. کارت‌های وسط امتیاز ندارند."
                                     },
                                     color = CardBazColors.TextSecondary,
                                     style = MaterialTheme.typography.bodySmall,
