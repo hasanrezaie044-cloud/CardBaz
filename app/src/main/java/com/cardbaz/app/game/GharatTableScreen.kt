@@ -445,7 +445,7 @@ private fun TableFelt() {
                     useCenter = false,
                     topLeft = corner - androidx.compose.ui.geometry.Offset(arc / 2, arc / 2),
                     size = androidx.compose.ui.geometry.Size(arc, arc),
-                    style = androidx.compose.ui.graphics.Stroke(width = 2.4f)
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.4f)
                 )
                 drawCircle(
                     color = gold,
