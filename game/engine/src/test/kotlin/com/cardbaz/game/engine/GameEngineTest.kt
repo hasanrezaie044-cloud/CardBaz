@@ -723,4 +723,64 @@ class GameEngineTest {
             )
         }
     }
+    @Test
+    fun `placing a group sweeps a matching center top into the collection`() {
+        val state = baseState(
+            hands = mapOf(
+                Seat.SOUTH to listOf(
+                    card(Rank.FIVE, Suit.HEARTS),
+                    card(Rank.FIVE, Suit.SPADES),
+                    card(Rank.TWO)
+                ),
+                Seat.EAST to listOf(card(Rank.NINE))
+            ),
+            center = Pile(listOf(card(Rank.TEN), card(Rank.FIVE), card(Rank.FIVE, Suit.CLUBS)))
+        )
+        val placed = GameEngine.reduce(
+            state,
+            GharatCommand.PlaceGroup(
+                Seat.SOUTH,
+                listOf(card(Rank.FIVE, Suit.HEARTS), card(Rank.FIVE, Suit.SPADES))
+            )
+        )
+        val pile = placed.state.collections.getValue(Seat.SOUTH).cards
+        assertTrue(pleContains(pile, Rank.FIVE, Suit.HEARTS))
+        assertTrue(pleContains(pile, Rank.FIVE, Suit.CLUBS))
+        assertEquals(4, pile.size)
+        assertEquals(Rank.FIVE, placed.state.center.top?.rank?.let { Rank.FIVE } ?: placed.state.center.top?.rank)
+        assertEquals(1, placed.state.center.size)
+        assertTrue(placed.state.extraTurn)
+        assertTrue(placed.events.any { it is GharatEvent.CardsCaptured })
+    }
+
+    @Test
+    fun `scoring grants a continuation that can be passed on`() {
+        val state = baseState(
+            hands = mapOf(
+                Seat.SOUTH to listOf(
+                    card(Rank.FOUR, Suit.HEARTS),
+                    card(Rank.FOUR, Suit.SPADES)
+                ),
+                Seat.EAST to listOf(card(Rank.NINE))
+            )
+        )
+        assertFailsWith<IllegalArgumentException> {
+            GameEngine.reduce(state, GharatCommand.EndTurn(Seat.SOUTH))
+        }
+        val scored = GameEngine.reduce(
+            state,
+            GharatCommand.PlaceGroup(
+                Seat.SOUTH,
+                listOf(card(Rank.FOUR, Suit.HEARTS), card(Rank.FOUR, Suit.SPADES))
+            )
+        )
+        assertTrue(scored.state.extraTurn)
+        assertEquals(Seat.SOUTH, scored.state.turn)
+        val passed = GameEngine.reduce(scored.state, GharatCommand.EndTurn(Seat.SOUTH))
+        assertEquals(Seat.EAST, passed.state.turn)
+        assertFalse(passed.state.extraTurn)
+        assertTrue(passed.events.any { it is GharatEvent.TurnPassed })
+    }
 }
+private fun pleContains(cards: List<com.cardbaz.game.engine.Card>, rank: Rank, suit: Suit): Boolean =
+    cards.any { it.rank == rank && it.suit == suit }

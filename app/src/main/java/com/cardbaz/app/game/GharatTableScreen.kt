@@ -54,11 +54,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.ShaderBrush
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -113,6 +109,7 @@ fun GharatTableScreen(
         ui = ui,
         onPlay = viewModel::playCard,
         onPlayGroup = viewModel::playGroup,
+        onPassTurn = viewModel::passTurn,
         onNextRound = viewModel::startNextRound,
         onRestart = viewModel::restart,
         onExit = onExit
@@ -124,6 +121,7 @@ private fun GharatTable(
     ui: GharatUiState,
     onPlay: (Card) -> Unit,
     onPlayGroup: (List<Card>) -> Unit,
+    onPassTurn: () -> Unit,
     onNextRound: () -> Unit,
     onRestart: () -> Unit,
     onExit: () -> Unit
@@ -135,8 +133,8 @@ private fun GharatTable(
     val solo = humanSeats == setOf(Seat.SOUTH)
     fun label(seat: Seat): String = when {
         solo -> seatName(seat, game.rules)
-        seat in humanSeats -> "بازیکن ${seat.numberFa()}"
-        else -> "ربات ${seat.numberFa()}"
+        seat in humanSeats -> "بازیکن ${seat.numberFa(game)}"
+        else -> "ربات ${seat.numberFa(game)}"
     }
     var selectedIds by remember(game.round, game.turn, ui.actionSerial) {
         mutableStateOf(setOf<String>())
@@ -233,7 +231,7 @@ private fun GharatTable(
 
             Column(Modifier.fillMaxSize()) {
                 Spacer(Modifier.height(84.dp))
-                Box(Modifier.weight(1f)) {
+                Box(Modifier.weight(1f).fillMaxWidth()) {
                     val waiting = ui.aiThinking ||
                         (game.phase == Phase.PLAYER_TURN && game.turn !in humanSeats)
                     if (waiting) {
@@ -345,7 +343,8 @@ private fun GharatTable(
                     }
                     Row(
                         modifier = Modifier.padding(horizontal = 24.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         CardBazPrimaryButton(
                             text = "بازی به وسط",
@@ -359,11 +358,15 @@ private fun GharatTable(
                             enabled = canAct && groupOk,
                             modifier = Modifier.weight(1f)
                         )
+                        PassTurnButton(
+                            enabled = canAct && game.extraTurn,
+                            onClick = onPassTurn
+                        )
                     }
                     Text(
                         text = when {
                             selection.size >= 2 && !sameRank -> "فقط کارت‌های هم‌رتبه با هم قابل بازی‌اند"
-                            else -> "یک کارت: وسط یا غارت • هم‌رتبه‌ها: دست من • پس از امتیاز، نوبت شما می‌ماند"
+                            else -> "یک کارت: وسط یا غارت • هم‌رتبه‌ها: دست من • پس از امتیاز نوبت شماست؛ ساعت شنی = رد نوبت"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = CardBazColors.TextSecondary,
@@ -431,12 +434,6 @@ private fun GharatTable(
 
 @Composable
 private fun TableFelt() {
-    val context = LocalContext.current
-    val feltBitmap = remember {
-        android.graphics.BitmapFactory
-            .decodeResource(context.resources, R.drawable.table_felt)
-            .asImageBitmap()
-    }
     Canvas(Modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
@@ -455,7 +452,7 @@ private fun TableFelt() {
         }
 
         drawPath(
-            trapezoid(grow = 16f, dropTop = 12f, liftBottom = 16f),
+            trapezoid(grow = 10f, dropTop = 8f, liftBottom = 10f),
             Brush.linearGradient(
                 listOf(Color(0xFF6B4629), Color(0xFF3A2415), Color(0xFF5A3A22)),
                 start = Offset(0f, top),
@@ -463,24 +460,27 @@ private fun TableFelt() {
             )
         )
         val feltPath = trapezoid(grow = 0f, dropTop = 0f, liftBottom = 0f)
-        drawPath(feltPath, ShaderBrush(ImageShader(feltBitmap, TileMode.Clamp)))
+        val center = Offset(cx, (top + bottom) / 2f)
         drawPath(
             feltPath,
             Brush.radialGradient(
-                colors = listOf(Color.Transparent, Color(0x8A041B17)),
-                center = Offset(cx, (top + bottom) / 2f),
-                radius = botHalf * 1.15f
+                colors = listOf(
+                    CardBazColors.Emerald700.copy(alpha = 0.95f),
+                    CardBazColors.Emerald900,
+                    CardBazColors.Emerald950
+                ),
+                center = center,
+                radius = botHalf * 1.25f
             )
         )
         drawPath(
-            trapezoid(grow = -22f, dropTop = -16f, liftBottom = -16f),
+            trapezoid(grow = -20f, dropTop = -14f, liftBottom = -14f),
             CardBazColors.Gold500.copy(alpha = 0.75f),
-            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.4f)
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.2f)
         )
 
-        val center = Offset(cx, (top + bottom) / 2f)
         val r = (bottom - top) * 0.26f
-        val watermark = Color(0x33083B2E)
+        val watermark = Color(0x2E0E6B57)
         for (rotation in listOf(0f, 45f)) {
             val square = Path()
             for (i in 0 until 4) {
@@ -496,9 +496,12 @@ private fun TableFelt() {
         }
     }
 }
-
 @Composable
-private fun HourglassIndicator(modifier: Modifier = Modifier, reduceMotion: Boolean = false) {
+private fun HourglassIndicator(
+    modifier: Modifier = Modifier,
+    reduceMotion: Boolean = false,
+    dimmed: Boolean = false
+) {
     val transition = rememberInfiniteTransition(label = "hourglass")
     val progress by transition.animateFloat(
         initialValue = 0f,
@@ -509,14 +512,22 @@ private fun HourglassIndicator(modifier: Modifier = Modifier, reduceMotion: Bool
     Canvas(modifier.size(30.dp)) {
         val p = if (reduceMotion) 0.5f else progress
         val s = size.width
-        val gold = CardBazColors.Gold300
+        val gold = if (dimmed) {
+            CardBazColors.TextSecondary.copy(alpha = 0.5f)
+        } else {
+            CardBazColors.Gold300
+        }
         drawLine(gold, Offset(2f, 2f), Offset(s - 2f, 2f), strokeWidth = 3f)
         drawLine(gold, Offset(2f, s - 2f), Offset(s - 2f, s - 2f), strokeWidth = 3f)
         drawLine(gold, Offset(5f, 3f), Offset(s / 2, s / 2), strokeWidth = 2f)
         drawLine(gold, Offset(s - 5f, 3f), Offset(s / 2, s / 2), strokeWidth = 2f)
         drawLine(gold, Offset(5f, s - 3f), Offset(s / 2, s / 2), strokeWidth = 2f)
         drawLine(gold, Offset(s - 5f, s - 3f), Offset(s / 2, s / 2), strokeWidth = 2f)
-        val sand = CardBazColors.Gold500.copy(alpha = 0.85f)
+        val sand = if (dimmed) {
+            CardBazColors.TextSecondary.copy(alpha = 0.4f)
+        } else {
+            CardBazColors.Gold500.copy(alpha = 0.85f)
+        }
         val topHeight = (s / 2 - 7f) * (1f - p)
         drawPath(
             Path().apply {
@@ -561,6 +572,29 @@ private fun GharatTopBar(
             )
         }
         StatusPill("دسته: ${game.stockCount.fa()}", color = CardBazColors.Emerald300)
+    }
+}
+
+@Composable
+private fun PassTurnButton(enabled: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(52.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = if (enabled) CardBazColors.Emerald700 else CardBazColors.SurfaceGlass,
+        border = BorderStroke(
+            width = if (enabled) 1.5.dp else 1.dp,
+            color = if (enabled) CardBazColors.Gold500 else CardBazColors.Gold900
+        )
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            HourglassIndicator(
+                modifier = Modifier.padding(10.dp),
+                reduceMotion = !enabled,
+                dimmed = !enabled
+            )
+        }
     }
 }
 
@@ -1060,7 +1094,8 @@ private fun Rank.shortLabel(): String = when (this) {
     Rank.ACE -> "A"
 }
 
-private fun Seat.numberFa(): String = (ordinal + 1).fa()
+private fun Seat.numberFa(game: GharatState): String =
+    (game.activeSeats.indexOf(this) + 1).fa()
 
 private fun seatName(seat: Seat, rules: GharatRules): String = when (seat) {
     Seat.SOUTH -> "شما"

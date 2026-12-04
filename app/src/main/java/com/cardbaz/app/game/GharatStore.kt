@@ -128,6 +128,7 @@ class GharatStore(context: Context) {
         put("winner", state.winner?.let { seats ->
             JSONArray().apply { seats.forEach { put(it.name) } }
         })
+        put("extraTurn", state.extraTurn)
         put("captureHistory", JSONArray().apply {
             state.captureHistory.forEach { record ->
                 put(
@@ -159,7 +160,8 @@ class GharatStore(context: Context) {
             roundPoints = readSeatInts(json.optJSONObject("roundPoints")),
             matchPoints = readSeatInts(json.optJSONObject("matchPoints")),
             winner = json.optJSONArray("winner")?.let(::readSeats),
-            captureHistory = json.optJSONArray("captureHistory")?.let(::readRecords).orEmpty()
+            captureHistory = json.optJSONArray("captureHistory")?.let(::readRecords).orEmpty(),
+            extraTurn = json.optBoolean("extraTurn", false)
         )
     }
 

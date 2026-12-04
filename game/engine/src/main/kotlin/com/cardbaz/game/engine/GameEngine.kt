@@ -38,6 +38,7 @@ object GameEngine {
     fun reduce(state: GharatState, command: GharatCommand): Transition = when (command) {
         is GharatCommand.PlayCard -> playCard(state, command)
         is GharatCommand.PlaceGroup -> placeGroup(state, command)
+        is GharatCommand.EndTurn -> endTurn(state, command)
         is GharatCommand.StartNextRound -> startNextRound(state, command.seed)
     }
 
@@ -161,19 +162,61 @@ object GameEngine {
                 "A single card can only extend a matching top of the own collection."
             }
         }
-        val newPile = Pile(ownPile.cards + cards)
+        val rank = cards.first().rank
+        var center = state.center
+        val swept = if (center.top?.rank == rank) {
+            val taken = center.topConsecutiveMatching()
+            center = center.removeTopConsecutiveMatching()
+            taken
+        } else {
+            emptyList()
+        }
+        val newPile = Pile(ownPile.cards + cards + swept)
         val collections = state.collections + (command.seat to newPile)
         val events = mutableListOf<GharatEvent>(GharatEvent.PairPlaced(command.seat, cards))
+        if (swept.isNotEmpty()) {
+            val capture = PublicCapture(
+                capturer = command.seat,
+                playedCard = cards.first(),
+                collectedCards = cards + swept,
+                captures = listOf(CapturedCards(CaptureSource.Center, swept))
+            )
+            events += GharatEvent.CardsCaptured(capture)
+        }
         events += protectionEvents(state.collections, collections)
         var remaining = hand
         cards.forEach { remaining = remaining - it }
+        val history = state.captureHistory + PairRecord(command.seat, cards) +
+            if (swept.isNotEmpty()) {
+                listOf(
+                    CaptureRecord(
+                        PublicCapture(
+                            capturer = command.seat,
+                            playedCard = cards.first(),
+                            collectedCards = cards + swept,
+                            captures = listOf(CapturedCards(CaptureSource.Center, swept))
+                        )
+                    )
+                )
+            } else {
+                emptyList()
+            }
         val afterPlay = state.copy(
             hands = state.hands + (command.seat to remaining),
+            center = center,
             collections = collections,
-            captureHistory = state.captureHistory + PairRecord(command.seat, cards)
+            captureHistory = history
         )
         // Placing into the own collection scores, so the player keeps the turn.
         return advanceAfterPlay(afterPlay, events, keepTurn = true)
+    }
+
+    private fun endTurn(state: GharatState, command: GharatCommand.EndTurn): Transition {
+        require(state.phase == Phase.PLAYER_TURN) { "The round is not accepting card plays." }
+        require(state.turn == command.seat) { "It is not ${command.seat}'s turn." }
+        require(state.extraTurn) { "The turn can only be passed after scoring." }
+        val events = mutableListOf<GharatEvent>(GharatEvent.TurnPassed(command.seat))
+        return advanceAfterPlay(state, events, keepTurn = false)
     }
 
     /** Emits GroupProtected for piles whose top group became a locked four. */
@@ -209,9 +252,14 @@ object GameEngine {
         priorEvents: MutableList<GharatEvent>,
         keepTurn: Boolean
     ): Transition {
-        val allHandsEmpty = state.activeSeats.all { state.hands[it].isNullOrEmpty() }
+        val base = state.copy(extraTurn = false)
+        val allHandsEmpty = base.activeSeats.all { base.hands[it].isNullOrEmpty() }
         if (!allHandsEmpty) {
-            return Transition(state.copy(turn = nextTurnSeat(state, keepTurn)), priorEvents)
+            val next = nextTurnSeat(base, keepTurn)
+            return Transition(
+                base.copy(turn = next, extraTurn = keepTurn && next == base.turn),
+                priorEvents
+            )
         }
 
         if (state.stock.isNotEmpty()) {
@@ -220,22 +268,22 @@ object GameEngine {
                 "The remaining stock cannot complete another equal deal."
             }
             val (hands, stock) = deal(
-                state.stock,
-                state.activeSeats,
-                state.rules.handSize,
-                state.firstPlayer
+                base.stock,
+                base.activeSeats,
+                base.rules.handSize,
+                base.firstPlayer
             )
             val events = priorEvents + GharatEvent.CardsDealt(
-                state.activeSeats.associateWith { state.rules.handSize }
+                base.activeSeats.associateWith { base.rules.handSize }
             )
-            val redealt = state.copy(hands = hands, stock = stock)
+            val redealt = base.copy(hands = hands, stock = stock)
             return Transition(
                 redealt.copy(turn = nextTurnSeat(redealt, keepTurn)),
                 events
             )
         }
 
-        return scoreRound(state, priorEvents)
+        return scoreRound(base, priorEvents)
     }
 
     private fun scoreRound(

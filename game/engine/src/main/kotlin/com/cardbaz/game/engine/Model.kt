@@ -157,7 +157,9 @@ data class GharatState(
     val roundPoints: Map<Seat, Int> = emptyMap(),
     val matchPoints: Map<Seat, Int> = emptyMap(),
     val winner: Set<Seat>? = null,
-    val captureHistory: List<PublicRecord> = emptyList()
+    val captureHistory: List<PublicRecord> = emptyList(),
+    /** True while the turn holder earned a continuation and may pass instead. */
+    val extraTurn: Boolean = false
 ) {
     val activeSeats: List<Seat> get() = rules.activeSeats
     val stockCount: Int get() = stock.size
@@ -171,6 +173,9 @@ sealed interface GharatCommand {
      * collection. A single card may only extend a matching own top card.
      */
     data class PlaceGroup(val seat: Seat, val cards: List<Card>) : GharatCommand
+
+    /** Gives up a continuation turn earned by scoring, handing play on. */
+    data class EndTurn(val seat: Seat) : GharatCommand
 
     data class StartNextRound(val seed: Long) : GharatCommand
 }
@@ -188,6 +193,7 @@ sealed interface GharatEvent {
     data class CardsCaptured(val capture: PublicCapture) : GharatEvent
     data class CardPlacedOnTable(val seat: Seat, val card: Card) : GharatEvent
     data class PairPlaced(val seat: Seat, val cards: List<Card>) : GharatEvent
+    data class TurnPassed(val seat: Seat) : GharatEvent
     data class GroupProtected(val seat: Seat, val rank: Rank) : GharatEvent
     data class RoundScored(
         val roundPoints: Map<Seat, Int>,

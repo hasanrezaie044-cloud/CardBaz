@@ -143,6 +143,28 @@ class GharatViewModel(
         scheduleAi()
     }
 
+    /** Gives up a continuation turn earned by scoring. */
+    fun passTurn() {
+        val current = _state.value
+        val seat = current.game.turn
+        if (current.game.phase != Phase.PLAYER_TURN) return
+        if (seat !in current.humanSeats) return
+        if (!current.game.extraTurn) return
+        val transition = GameEngine.reduce(
+            current.game,
+            GharatCommand.EndTurn(seat)
+        )
+        _state.value = current.copy(
+            game = transition.state,
+            message = eventMessage(transition.events),
+            lastEvents = transition.events,
+            actionSerial = current.actionSerial + 1,
+            restored = false
+        )
+        persist()
+        scheduleAi()
+    }
+
     fun startNextRound() {
         val current = _state.value
         if (current.game.phase != Phase.ROUND_OVER) return
@@ -271,6 +293,10 @@ class GharatViewModel(
             } else {
                 "${seatWord(placed.seat)} کارت‌ها را در دستهٔ خود نشاند؛ نوبت او ادامه دارد" + suffix
             }
+        }
+        val passed = events.filterIsInstance<GharatEvent.TurnPassed>().lastOrNull()
+        if (passed != null) {
+            return if (passed.seat in humans) "نوبت را رد کردید" else "${seatWord(passed.seat)} نوبت را رد کرد"
         }
         if (events.any { it is GharatEvent.RoundScored }) return "پایان دور"
         if (events.any { it is GharatEvent.MatchFinished }) return "پایان بازی"
