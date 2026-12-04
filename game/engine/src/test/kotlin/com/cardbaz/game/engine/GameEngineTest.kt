@@ -759,7 +759,8 @@ class GameEngineTest {
             hands = mapOf(
                 Seat.SOUTH to listOf(
                     card(Rank.FOUR, Suit.HEARTS),
-                    card(Rank.FOUR, Suit.SPADES)
+                    card(Rank.FOUR, Suit.SPADES),
+                    card(Rank.TWO)
                 ),
                 Seat.EAST to listOf(card(Rank.NINE))
             )
