@@ -64,7 +64,7 @@ class GharatStore(context: Context) {
         val root = JSONObject()
             .put("version", SAVE_VERSION)
             .put("difficulty", difficulty.name)
-            .put("humans", humanSeats.sumOf { seat -> 1 shl it.ordinal })
+            .put("humans", humanSeats.sumOf { seat -> 1 shl seat.ordinal })
             .put("rules", writeRules(rules))
             .put("state", writeState(state))
         temporary.writeText(root.toString())

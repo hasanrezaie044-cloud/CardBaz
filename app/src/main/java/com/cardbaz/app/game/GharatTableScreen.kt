@@ -56,10 +56,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -430,7 +431,12 @@ private fun GharatTable(
 
 @Composable
 private fun TableFelt() {
-    val feltBitmap = imageResource(id = R.drawable.table_felt)
+    val context = LocalContext.current
+    val feltBitmap = remember {
+        android.graphics.BitmapFactory
+            .decodeResource(context.resources, R.drawable.table_felt)
+            .asImageBitmap()
+    }
     Canvas(Modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
@@ -457,7 +463,7 @@ private fun TableFelt() {
             )
         )
         val feltPath = trapezoid(grow = 0f, dropTop = 0f, liftBottom = 0f)
-        drawPath(feltPath, Brush.shader(ImageShader(feltBitmap, TileMode.Clamp)))
+        drawPath(feltPath, ShaderBrush(ImageShader(feltBitmap, TileMode.Clamp)))
         drawPath(
             feltPath,
             Brush.radialGradient(
@@ -826,6 +832,12 @@ private fun HumanHand(
         }
     }
 }
+
+private data class ResolvedAnchors(
+    val center: Offset,
+    val collections: Map<Seat, Offset>,
+    val hands: Map<Seat, Offset>
+)
 
 @Composable
 private fun BoxScope.CaptureAnimationLayer(
