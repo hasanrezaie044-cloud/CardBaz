@@ -2,6 +2,8 @@ package com.cardbaz.core.designsystem
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -90,24 +94,23 @@ fun PlayingCard(
 private fun FaceUpCard(card: CardUi) {
     val color = if (card.suit.isRed) CardBazColors.CardRed else CardBazColors.CardBlack
     Box(modifier = Modifier.fillMaxSize()) {
-        CornerIndex(card, color, Modifier.align(Alignment.TopStart).padding(6.dp))
-        CornerIndex(
-            card,
-            color,
-            Modifier.align(Alignment.BottomEnd).padding(6.dp).graphicsLayer { rotationZ = 180f }
-        )
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 13.dp, vertical = 21.dp)
+                .padding(3.5.dp)
+                .border(
+                    1.dp,
+                    CardBazColors.Gold500.copy(alpha = 0.7f),
+                    RoundedCornerShape(9.dp)
+                )
+        )
+        CornerIndex(card, color, Modifier.align(Alignment.TopStart).padding(7.dp, 6.dp, 6.dp, 6.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 13.dp, vertical = 18.dp)
         ) {
             when (card.rank) {
-                CardRank.ACE -> Text(
-                    text = card.suit.symbol,
-                    modifier = Modifier.align(Alignment.Center),
-                    color = color,
-                    style = MaterialTheme.typography.displayMedium
-                )
                 CardRank.JACK, CardRank.QUEEN, CardRank.KING -> CourtMedallion(card)
                 else -> Text(
                     text = card.suit.symbol,
@@ -122,19 +125,13 @@ private fun FaceUpCard(card: CardUi) {
 
 @Composable
 private fun CornerIndex(card: CardUi, color: Color, modifier: Modifier) {
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = card.rank.label,
-            color = color,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = card.suit.symbol,
-            color = color,
-            style = MaterialTheme.typography.labelSmall
-        )
-    }
+    Text(
+        text = card.rank.label,
+        color = color,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Bold,
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -168,32 +165,13 @@ private fun BoxScope.CourtMedallion(card: CardUi) {
 
 @Composable
 private fun CardBackPattern() {
-    Canvas(modifier = Modifier.fillMaxSize().padding(5.dp)) {
-        drawRoundRect(color = CardBazColors.Emerald950, cornerRadius = androidx.compose.ui.geometry.CornerRadius(8f, 8f))
-        val step = size.width / 6f
-        var x = -size.height
-        while (x < size.width + size.height) {
-            drawLine(
-                color = CardBazColors.Gold500.copy(alpha = 0.18f),
-                start = Offset(x, 0f),
-                end = Offset(x + size.height, size.height),
-                strokeWidth = 2f
-            )
-            x += step
-        }
-        drawCircle(
-            color = CardBazColors.Gold500.copy(alpha = 0.34f),
-            radius = size.minDimension * 0.22f,
-            center = center
-        )
-        drawCircle(
-            color = CardBazColors.Emerald700,
-            radius = size.minDimension * 0.15f,
-            center = center
-        )
-    }
+    Image(
+        painter = painterResource(id = R.drawable.card_back_mandala),
+        contentDescription = null,
+        contentScale = ContentScale.FillBounds,
+        modifier = Modifier.fillMaxSize()
+    )
 }
-
 @Composable
 fun CardFan(
     cards: List<CardUi>,
