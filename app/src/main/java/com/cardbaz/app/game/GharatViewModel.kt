@@ -84,7 +84,14 @@ class GharatViewModel(
             game = initialState,
             difficulty = difficulty,
             humanSeats = humanSeats,
-            restored = canRestore
+            restored = canRestore,
+            // A fresh match opens with the dealing animation; a resumed save does not.
+            lastEvents = if (canRestore) {
+                emptyList()
+            } else {
+                listOf(GharatEvent.CardsDealt(rules.activeSeats.associateWith { rules.handSize }))
+            },
+            actionSerial = if (canRestore) 0 else 1
         )
     )
     val state: StateFlow<GharatUiState> = _state.asStateFlow()
@@ -194,8 +201,10 @@ class GharatViewModel(
             game = fresh,
             difficulty = difficulty,
             humanSeats = humanSeats,
-            lastEvents = emptyList(),
-            actionSerial = 0
+            lastEvents = listOf(
+                GharatEvent.CardsDealt(rules.activeSeats.associateWith { rules.handSize })
+            ),
+            actionSerial = 1
         )
         persist()
         scheduleAi()
