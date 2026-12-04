@@ -264,7 +264,9 @@ private fun GharatTable(
                                     seat = seat,
                                     name = label(seat),
                                     reduceMotion = reduceMotion,
-                                    modifier = Modifier.padding(top = 28.dp)
+                                    modifier = Modifier.padding(top = 28.dp),
+                                    panelWidth = 168.dp,
+                                    maxShown = 7
                                 )
                             }
                         }
@@ -728,11 +730,34 @@ private fun PlayCenterIcon(enabled: Boolean) {
     Canvas(Modifier.size(26.dp)) {
         val w = size.width
         val h = size.height
-        drawCircle(
+        val glow = color.copy(alpha = 0.22f)
+        drawArc(
+            color = glow,
+            startAngle = -60f,
+            sweepAngle = 300f,
+            useCenter = false,
+            topLeft = Offset(w / 2 - w * 0.28f, h * 0.66f - w * 0.28f),
+            size = Size(w * 0.56f, w * 0.56f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 5f)
+        )
+        drawArc(
             color = color,
-            radius = w * 0.28f,
-            center = Offset(w / 2, h * 0.66f),
-            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.2f)
+            startAngle = -60f,
+            sweepAngle = 300f,
+            useCenter = false,
+            topLeft = Offset(w / 2 - w * 0.28f, h * 0.66f - w * 0.28f),
+            size = Size(w * 0.56f, w * 0.56f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                width = 2.2f,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round
+            )
+        )
+        drawLine(
+            color = glow,
+            start = Offset(w / 2, h * 0.04f),
+            end = Offset(w / 2, h * 0.46f),
+            strokeWidth = 5f,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round
         )
         drawLine(
             color = color,
@@ -766,6 +791,13 @@ private fun HandPileIcon(enabled: Boolean) {
         val h = size.height
         for (tilt in listOf(-18f, 0f, 18f)) {
             rotate(tilt, pivot = Offset(w / 2, h * 0.92f)) {
+                drawRoundRect(
+                    color = color.copy(alpha = 0.22f),
+                    topLeft = Offset(w * 0.32f, h * 0.10f),
+                    size = Size(w * 0.36f, h * 0.66f),
+                    cornerRadius = CornerRadius(3.5f, 3.5f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 4.6f)
+                )
                 drawRoundRect(
                     color = color,
                     topLeft = Offset(w * 0.32f, h * 0.10f),
@@ -824,6 +856,47 @@ private fun GharatTopBar(
 }
 
 @Composable
+private fun HandFan(count: Int, maxShown: Int = 4) {
+    val shown = count.coerceIn(0, maxShown)
+    val step = 13.dp
+    val cardWidth = 26.dp
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box(
+            Modifier
+                .width(cardWidth + step * (if (shown == 0) 0 else shown - 1))
+                .height(38.dp)
+        ) {
+            repeat(shown) { index ->
+                PlayingCard(
+                    card = CardUi(CardRank.ACE, CardSuit.SPADES, "opp-$index"),
+                    faceUp = false,
+                    width = cardWidth,
+                    height = 38.dp,
+                    modifier = Modifier.offset(x = step * index)
+                )
+            }
+        }
+        Surface(
+            modifier = Modifier.size(20.dp),
+            shape = RoundedCornerShape(50),
+            color = CardBazColors.Obsidian,
+            border = BorderStroke(1.dp, CardBazColors.Gold500)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = count.fa(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = CardBazColors.Gold300
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun PulseRing(active: Boolean, content: @Composable () -> Unit) {
     Box {
         if (active) {
@@ -852,10 +925,12 @@ private fun OpponentPanel(
     seat: Seat,
     name: String,
     reduceMotion: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    panelWidth: Dp = 106.dp,
+    maxShown: Int = 4
 ) {
     Column(
-        modifier = modifier.width(106.dp),
+        modifier = modifier.width(panelWidth),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         PulseRing(active = game.turn == seat && !reduceMotion) {
@@ -877,9 +952,9 @@ private fun OpponentPanel(
             color = CardBazColors.Gold300
         )
         Spacer(Modifier.height(4.dp))
+        HandFan(count = game.hands[seat]?.size ?: 0, maxShown = maxShown)
+        Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CardBackStack(count = game.hands[seat]?.size ?: 0, width = 30.dp, height = 44.dp)
-            Spacer(Modifier.width(5.dp))
             CollectionPile(
                 title = "",
                 topCard = game.collections[seat]?.top,

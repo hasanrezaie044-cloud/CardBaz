@@ -99,8 +99,8 @@ private fun FaceUpCard(card: CardUi) {
                 .fillMaxSize()
                 .padding(3.5.dp)
                 .border(
-                    1.dp,
-                    CardBazColors.Gold500.copy(alpha = 0.7f),
+                    0.9.dp,
+                    CardBazColors.Gold500.copy(alpha = 0.8f),
                     RoundedCornerShape(9.dp)
                 )
         )
