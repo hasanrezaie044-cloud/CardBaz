@@ -265,8 +265,9 @@ private fun GharatTable(
                                     name = label(seat),
                                     reduceMotion = reduceMotion,
                                     modifier = Modifier.padding(top = 28.dp),
-                                    panelWidth = 168.dp,
-                                    maxShown = 7
+                                    panelWidth = 230.dp,
+                                    maxShown = 7,
+                                    fanCardWidth = 34.dp
                                 )
                             }
                         }
@@ -507,6 +508,12 @@ private fun TableSurface(modifier: Modifier = Modifier, reduceMotion: Boolean = 
             size = size,
             cornerRadius = corner
         )
+        drawRoundRect(
+            color = Color(0x33FFFFFF),
+            topLeft = Offset(3f, 2f),
+            size = Size(w - 6f, 5f),
+            cornerRadius = CornerRadius(3f, 3f)
+        )
         for (line in 1..3) {
             drawRoundRect(
                 color = Color(0x26000000),
@@ -533,21 +540,37 @@ private fun TableSurface(modifier: Modifier = Modifier, reduceMotion: Boolean = 
             size = feltSize,
             cornerRadius = feltCorner
         )
+        drawRoundRect(
+            brush = Brush.radialGradient(
+                colors = listOf(Color.Transparent, Color(0x66000000)),
+                center = Offset(w / 2f, h / 2f),
+                radius = feltSize.width * 0.72f
+            ),
+            topLeft = Offset(inset, inset),
+            size = feltSize,
+            cornerRadius = feltCorner
+        )
         if (!reduceMotion) {
-            drawRoundRect(
+            drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
                         Color.White.copy(alpha = 0.10f * glow),
                         Color.Transparent
                     ),
-                    center = Offset(w / 2f, h * 0.42f),
-                    radius = feltSize.width * 0.55f
+                    center = Offset(w / 2f, h * 0.44f),
+                    radius = feltSize.width * 0.42f
                 ),
-                topLeft = Offset(inset, inset),
-                size = feltSize,
-                cornerRadius = feltCorner
+                center = Offset(w / 2f, h * 0.44f),
+                radius = feltSize.width * 0.42f
             )
         }
+        drawRoundRect(
+            color = Color(0x55000000),
+            topLeft = Offset(inset, inset),
+            size = feltSize,
+            cornerRadius = feltCorner,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f)
+        )
         drawRoundRect(
             color = CardBazColors.Gold500.copy(alpha = if (reduceMotion) 0.65f else ring),
             topLeft = Offset(inset + 9f, inset + 9f),
@@ -557,7 +580,7 @@ private fun TableSurface(modifier: Modifier = Modifier, reduceMotion: Boolean = 
         )
         val center = Offset(w / 2f, h / 2f)
         val r = feltSize.height * 0.30f
-        val watermark = Color(0x2E0E6B57)
+        val watermark = Color(0x160E6B57)
         for (rotation in listOf(0f, 45f)) {
             val square = Path()
             for (i in 0 until 4) {
@@ -856,31 +879,54 @@ private fun GharatTopBar(
 }
 
 @Composable
-private fun HandFan(count: Int, maxShown: Int = 4) {
-    val shown = count.coerceIn(0, maxShown)
-    val step = 13.dp
-    val cardWidth = 26.dp
+private fun HandFan(
+    count: Int,
+    maxShown: Int = 5,
+    cardWidth: Dp = 30.dp,
+    cardHeight: Dp = 44.dp
+) {
+    if (count == 0) {
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = CardBazColors.Obsidian.copy(alpha = 0.5f),
+            border = BorderStroke(1.dp, CardBazColors.Gold900)
+        ) {
+            Text(
+                text = "دست خالی",
+                style = MaterialTheme.typography.labelSmall,
+                color = CardBazColors.TextSecondary,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+            )
+        }
+        return
+    }
+    val shown = count.coerceIn(1, maxShown)
+    val step = cardWidth * 0.52f
+    val fanWidth = cardWidth + step * (shown - 1)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Box(
-            Modifier
-                .width(cardWidth + step * (if (shown == 0) 0 else shown - 1))
-                .height(38.dp)
-        ) {
+        Box(Modifier.width(fanWidth).height(cardHeight + 8.dp)) {
             repeat(shown) { index ->
+                val tilt = (index - (shown - 1) / 2f) * 4.5f
+                val lift = kotlin.math.abs(index - (shown - 1) / 2f) * 2.2f
                 PlayingCard(
                     card = CardUi(CardRank.ACE, CardSuit.SPADES, "opp-$index"),
                     faceUp = false,
                     width = cardWidth,
-                    height = 38.dp,
-                    modifier = Modifier.offset(x = step * index)
+                    height = cardHeight,
+                    modifier = Modifier
+                        .offset(x = step * index, y = lift.dp)
+                        .graphicsLayer {
+                            rotationZ = tilt
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.9f)
+                        }
                 )
             }
         }
         Surface(
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(21.dp),
             shape = RoundedCornerShape(50),
             color = CardBazColors.Obsidian,
             border = BorderStroke(1.dp, CardBazColors.Gold500)
@@ -895,7 +941,6 @@ private fun HandFan(count: Int, maxShown: Int = 4) {
         }
     }
 }
-
 @Composable
 private fun PulseRing(active: Boolean, content: @Composable () -> Unit) {
     Box {
@@ -926,8 +971,9 @@ private fun OpponentPanel(
     name: String,
     reduceMotion: Boolean,
     modifier: Modifier = Modifier,
-    panelWidth: Dp = 106.dp,
-    maxShown: Int = 4
+    panelWidth: Dp = 118.dp,
+    maxShown: Int = 4,
+    fanCardWidth: Dp = 28.dp
 ) {
     Column(
         modifier = modifier.width(panelWidth),
@@ -952,7 +998,12 @@ private fun OpponentPanel(
             color = CardBazColors.Gold300
         )
         Spacer(Modifier.height(4.dp))
-        HandFan(count = game.hands[seat]?.size ?: 0, maxShown = maxShown)
+        HandFan(
+            count = game.hands[seat]?.size ?: 0,
+            maxShown = maxShown,
+            cardWidth = fanCardWidth,
+            cardHeight = fanCardWidth * 1.45f
+        )
         Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             CollectionPile(
@@ -1064,11 +1115,11 @@ private fun CollectionPile(
                 Surface(
                     modifier = Modifier.size(cardWidth, cardHeight),
                     shape = RoundedCornerShape(cardWidth * 0.11f),
-                    color = CardBazColors.Obsidian.copy(alpha = 0.28f),
+                    color = CardBazColors.Obsidian.copy(alpha = 0.16f),
                     border = BorderStroke(
                         1.dp,
                         if (protected) CardBazColors.Gold500.copy(alpha = 0.8f)
-                        else CardBazColors.Gold900.copy(alpha = 0.55f)
+                        else CardBazColors.Gold900.copy(alpha = 0.32f)
                     )
                 ) {}
             } else {
