@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.cardbaz.app.components.fa
 import com.cardbaz.game.ai.AiDifficulty
 import com.cardbaz.game.ai.CardBazAi
+import com.cardbaz.game.engine.CaptureSource
 import com.cardbaz.game.engine.Card
 import com.cardbaz.game.engine.GharatCommand
 import com.cardbaz.game.engine.GharatEvent
@@ -33,6 +34,8 @@ object GharatMotion {
     const val PLAY_MS = 750L
     const val CAPTURE_MS = 1200L
     const val DEAL_MS = 600L
+    /** Full staggered deal: every card flies from the stock to its hand. */
+    const val DEAL_TOTAL_MS = 2200L
 }
 
 data class GharatUiState(
@@ -257,7 +260,7 @@ class GharatViewModel(
         events.any { it is GharatEvent.CardsCaptured } -> GharatMotion.CAPTURE_MS
         events.any { it is GharatEvent.PairPlaced } -> GharatMotion.PLAY_MS
         events.any { it is GharatEvent.CardPlayed } -> GharatMotion.PLAY_MS
-        events.any { it is GharatEvent.CardsDealt } -> GharatMotion.DEAL_MS
+        events.any { it is GharatEvent.CardsDealt } -> GharatMotion.DEAL_TOTAL_MS
         else -> 0L
     }
 
@@ -279,8 +282,15 @@ class GharatViewModel(
         }
         val capture = events.filterIsInstance<GharatEvent.CardsCaptured>().lastOrNull()
         if (capture != null) {
+            val owner = capture.capture.captures
+                .mapNotNull { (it.source as? CaptureSource.Collection)?.owner }
+                .firstOrNull()
             val base = if (capture.capture.capturer in humans) {
-                "غارت شد! ${capture.capture.collectedCards.size} کارت"
+                if (owner != null) {
+                    "غارت از دستهٔ ${seatWord(owner)}! ${capture.capture.collectedCards.size} کارت"
+                } else {
+                    "غارت شد! ${capture.capture.collectedCards.size} کارت"
+                }
             } else {
                 "${seatWord(capture.capture.capturer)} غارت کرد"
             }

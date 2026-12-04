@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -123,7 +124,7 @@ private fun FaceUpCard(card: CardUi) {
                     color = color,
                     modifier = Modifier.align(Alignment.Center).fillMaxSize(0.52f)
                 )
-                CardRank.JACK, CardRank.QUEEN, CardRank.KING -> CourtMedallion(card)
+                CardRank.JACK, CardRank.QUEEN, CardRank.KING -> CourtPortrait(card)
                 else -> PipField(card, color)
             }
         }
@@ -262,34 +263,67 @@ private fun CornerIndex(card: CardUi, color: Color, modifier: Modifier) {
 }
 
 @Composable
-private fun BoxScope.CourtMedallion(card: CardUi) {
-    val color = if (card.suit.isRed) CardBazColors.CardRed else CardBazColors.CardBlack
-    Box(
+private fun BoxScope.CourtPortrait(card: CardUi) {
+    Image(
+        painter = painterResource(id = courtArtRes(card.rank, card.suit)),
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
         modifier = Modifier
-            .align(Alignment.Center)
-            .fillMaxSize(0.66f)
-            .border(1.1.dp, CardBazColors.Gold500.copy(alpha = 0.85f), RoundedCornerShape(12.dp))
-            .padding(2.5.dp)
-            .border(0.6.dp, CardBazColors.Gold500.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+            .fillMaxSize()
+            .clip(RoundedCornerShape(9.dp))
+    )
+    IndexChip(card, Modifier.align(Alignment.TopStart).padding(2.5.dp))
+    IndexChip(
+        card,
+        Modifier.align(Alignment.BottomEnd).padding(2.5.dp).graphicsLayer { rotationZ = 180f }
+    )
+}
+
+/** Small white index tab so rank and suit stay readable at any card size. */
+@Composable
+private fun IndexChip(card: CardUi, modifier: Modifier = Modifier) {
+    val color = if (card.suit.isRed) CardBazColors.CardRed else CardBazColors.CardBlack
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(4.dp),
+        color = Color.White.copy(alpha = 0.94f)
     ) {
         Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
                 text = card.rank.label,
-                color = CardBazColors.Gold700,
-                style = MaterialTheme.typography.titleLarge,
+                color = color,
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Black
             )
-            SuitSymbol(
-                suit = card.suit,
-                color = color,
-                modifier = Modifier.size(16.dp)
-            )
+            SuitSymbol(suit = card.suit, color = color, modifier = Modifier.size(8.dp))
         }
     }
+}
+
+/** Traditional engraved court portraits, one per rank and suit. */
+private fun courtArtRes(rank: CardRank, suit: CardSuit): Int = when (rank) {
+    CardRank.JACK -> when (suit) {
+        CardSuit.SPADES -> R.drawable.court_j_spades
+        CardSuit.HEARTS -> R.drawable.court_j_hearts
+        CardSuit.DIAMONDS -> R.drawable.court_j_diamonds
+        CardSuit.CLUBS -> R.drawable.court_j_clubs
+    }
+    CardRank.QUEEN -> when (suit) {
+        CardSuit.SPADES -> R.drawable.court_q_spades
+        CardSuit.HEARTS -> R.drawable.court_q_hearts
+        CardSuit.DIAMONDS -> R.drawable.court_q_diamonds
+        CardSuit.CLUBS -> R.drawable.court_q_clubs
+    }
+    CardRank.KING -> when (suit) {
+        CardSuit.SPADES -> R.drawable.court_k_spades
+        CardSuit.HEARTS -> R.drawable.court_k_hearts
+        CardSuit.DIAMONDS -> R.drawable.court_k_diamonds
+        CardSuit.CLUBS -> R.drawable.court_k_clubs
+    }
+    else -> R.drawable.court_j_spades
 }
 @Composable
 private fun CardBackPattern() {
