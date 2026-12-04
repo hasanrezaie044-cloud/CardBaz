@@ -20,6 +20,7 @@ import com.cardbaz.app.screens.SettingsScreen
 import com.cardbaz.app.screens.TutorialScreen
 import com.cardbaz.game.ai.AiDifficulty
 import com.cardbaz.game.engine.GharatRules
+import com.cardbaz.game.engine.Seat
 
 @Composable
 fun CardBazApp(startRoute: String = Routes.LOGIN) {
@@ -80,8 +81,8 @@ private fun AppNavHost(nav: NavHostController, startRoute: String) {
         composable(Routes.SETUP) {
             GharatSetupScreen(
                 onBack = { nav.popBackStack() },
-                onStart = { rules, difficulty, resume ->
-                    nav.navigate(Routes.gharatGame(rules, difficulty, resume)) {
+                onStart = { rules, difficulty, resume, humanSeats ->
+                    nav.navigate(Routes.gharatGame(rules, difficulty, resume, humanSeats)) {
                         launchSingleTop = true
                     }
                 }
@@ -94,7 +95,8 @@ private fun AppNavHost(nav: NavHostController, startRoute: String) {
                 navArgument("team") { type = NavType.BoolType },
                 navArgument("target") { type = NavType.IntType },
                 navArgument("difficulty") { type = NavType.IntType },
-                navArgument("resume") { type = NavType.BoolType }
+                navArgument("resume") { type = NavType.BoolType },
+                navArgument("humans") { type = NavType.IntType }
             )
         ) { entry ->
             val args = entry.arguments
@@ -104,6 +106,8 @@ private fun AppNavHost(nav: NavHostController, startRoute: String) {
             val difficultyIndex = (args?.getInt("difficulty") ?: AiDifficulty.MEDIUM.ordinal)
                 .coerceIn(0, AiDifficulty.entries.lastIndex)
             val resume = args?.getBoolean("resume") ?: false
+            val humansMask = args?.getInt("humans") ?: 1
+            val humanSeats = Routes.humanSeatsFrom(humansMask).ifEmpty { setOf(Seat.SOUTH) }
             GharatTableScreen(
                 rules = GharatRules(
                     playerCount = players,
@@ -112,6 +116,7 @@ private fun AppNavHost(nav: NavHostController, startRoute: String) {
                 ),
                 difficulty = AiDifficulty.entries[difficultyIndex],
                 resume = resume,
+                humanSeats = humanSeats,
                 onExit = ::goHome
             )
         }

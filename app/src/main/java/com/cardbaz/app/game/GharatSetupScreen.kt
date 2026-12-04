@@ -38,11 +38,12 @@ import com.cardbaz.core.designsystem.SectionTitle
 import com.cardbaz.core.designsystem.StatusPill
 import com.cardbaz.game.ai.AiDifficulty
 import com.cardbaz.game.engine.GharatRules
+import com.cardbaz.game.engine.Seat
 
 @Composable
 fun GharatSetupScreen(
     onBack: () -> Unit,
-    onStart: (GharatRules, AiDifficulty, Boolean) -> Unit
+    onStart: (GharatRules, AiDifficulty, Boolean, Set<Seat>) -> Unit
 ) {
     val context = LocalContext.current
     val saved = remember { GharatStore(context).load() }
@@ -50,6 +51,7 @@ fun GharatSetupScreen(
     var teamMode by remember { mutableStateOf(false) }
     val targetScore = 200
     var difficulty by remember { mutableStateOf(AiDifficulty.MEDIUM) }
+    var humanSeats by remember { mutableStateOf(setOf(Seat.SOUTH)) }
 
     val rules = GharatRules(
         playerCount = playerCount,
@@ -96,7 +98,7 @@ fun GharatSetupScreen(
                     Spacer(Modifier.height(12.dp))
                     CardBazPrimaryButton(
                         text = "ادامهٔ بازی ذخیره‌شده",
-                        onClick = { onStart(saved.rules, saved.difficulty, true) }
+                        onClick = { onStart(saved.rules, saved.difficulty, true, saved.humanSeats) }
                     )
                 }
             }
@@ -111,6 +113,7 @@ fun GharatSetupScreen(
                         onClick = {
                             playerCount = count
                             if (count != 4) teamMode = false
+                            humanSeats = humanSeats.intersect(rules.activeSeatsFor(count)).ifEmpty { setOf(Seat.SOUTH) }
                         }
                     )
                 }
@@ -138,6 +141,39 @@ fun GharatSetupScreen(
                     }
                 }
             }
+
+            SectionTitle("بازیکن این دستگاه")
+            rules.activeSeats.forEach { seat ->
+                GlassPanel(modifier = Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "جایگاه ${seatDirection(seat)}",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = if (seat in humanSeats) "انسانی — روی این دستگاه بازی می‌کند" else "ربات — خودکار بازی می‌کند",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = CardBazColors.TextSecondary
+                            )
+                        }
+                        Switch(
+                            checked = seat in humanSeats,
+                            onCheckedChange = { isHuman ->
+                                humanSeats = if (isHuman) humanSeats + seat else humanSeats - seat
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = CardBazColors.Gold300,
+                                checkedTrackColor = CardBazColors.Emerald700
+                            )
+                        )
+                    }
+                }
+            }
+            StatusPill(
+                text = if (humanSeats.size > 1) "بازی چند نفرهٔ آفلاین: دستگاه را در هر نوبت به بازیکن انسانی بدهید" else "تک‌نفره در برابر ربات",
+                color = CardBazColors.Emerald300
+            )
 
             SectionTitle("امتیاز هدف")
             StatusPill(text = "۲۰۰ امتیاز", color = CardBazColors.Gold300)
@@ -170,7 +206,7 @@ fun GharatSetupScreen(
             Spacer(Modifier.height(4.dp))
             CardBazPrimaryButton(
                 text = if (saved == null) "شروع بازی" else "بازی جدید با این تنظیمات",
-                onClick = { onStart(rules, difficulty, false) }
+                onClick = { onStart(rules, difficulty, false, humanSeats.intersect(rules.activeSeats)) }
             )
             if (saved != null) {
                 CardBazSecondaryButton("بازگشت", onBack)
@@ -204,4 +240,17 @@ private fun ChoiceChip(
             style = MaterialTheme.typography.labelLarge
         )
     }
+}
+
+private fun GharatRules.activeSeatsFor(count: Int): List<Seat> = when (count) {
+    2 -> listOf(Seat.SOUTH, Seat.NORTH)
+    3 -> listOf(Seat.SOUTH, Seat.EAST, Seat.NORTH)
+    else -> listOf(Seat.SOUTH, Seat.EAST, Seat.NORTH, Seat.WEST)
+}
+
+private fun seatDirection(seat: Seat): String = when (seat) {
+    Seat.SOUTH -> "پایین"
+    Seat.EAST -> "راست"
+    Seat.NORTH -> "روبه‌رو"
+    Seat.WEST -> "چپ"
 }

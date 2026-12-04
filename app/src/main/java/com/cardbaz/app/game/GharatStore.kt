@@ -23,7 +23,8 @@ import java.io.File
 data class SavedGharatMatch(
     val rules: GharatRules,
     val difficulty: AiDifficulty,
-    val state: GharatState
+    val state: GharatState,
+    val humanSeats: Set<Seat> = setOf(Seat.SOUTH)
 )
 
 /** App-private, versioned save. The legacy 200/trump save is never loaded. */
@@ -41,7 +42,11 @@ class GharatStore(context: Context) {
             SavedGharatMatch(
                 rules = rules,
                 difficulty = AiDifficulty.valueOf(root.getString("difficulty")),
-                state = readState(root.getJSONObject("state"), rules)
+                state = readState(root.getJSONObject("state"), rules),
+                humanSeats = Seat.entries
+                    .filter { root.optInt("humans", 1) and (1 shl it.ordinal) != 0 }
+                    .toSet()
+                    .ifEmpty { setOf(Seat.SOUTH) }
             )
         }.getOrElse {
             file.delete()
@@ -50,10 +55,16 @@ class GharatStore(context: Context) {
     }
 
     @Synchronized
-    fun save(rules: GharatRules, difficulty: AiDifficulty, state: GharatState) {
+    fun save(
+        rules: GharatRules,
+        difficulty: AiDifficulty,
+        state: GharatState,
+        humanSeats: Set<Seat>
+    ) {
         val root = JSONObject()
             .put("version", SAVE_VERSION)
             .put("difficulty", difficulty.name)
+            .put("humans", humanSeats.sumOf { seat -> 1 shl it.ordinal })
             .put("rules", writeRules(rules))
             .put("state", writeState(state))
         temporary.writeText(root.toString())
@@ -233,6 +244,6 @@ class GharatStore(context: Context) {
         buildSet { repeat(array.length()) { add(Seat.valueOf(array.getString(it))) } }
 
     private companion object {
-        const val SAVE_VERSION = 3
+        const val SAVE_VERSION = 4
     }
 }

@@ -100,11 +100,12 @@ fun GharatTableScreen(
     rules: GharatRules,
     difficulty: AiDifficulty,
     resume: Boolean,
+    humanSeats: Set<Seat> = setOf(Seat.SOUTH),
     onExit: () -> Unit
 ) {
     val application = LocalContext.current.applicationContext as Application
     val viewModel: GharatViewModel = viewModel(
-        factory = GharatViewModelFactory(application, rules, difficulty, resume)
+        factory = GharatViewModelFactory(application, rules, difficulty, humanSeats, resume)
     )
     val ui by viewModel.state.collectAsStateWithLifecycle()
     GharatTable(
@@ -127,13 +128,23 @@ private fun GharatTable(
     onExit: () -> Unit
 ) {
     val game = ui.game
-    val human = ui.humanSeat
+    val humanSeats = ui.humanSeats
+    val turnSeat = game.turn
+    val viewer = ui.activeHuman
+    val solo = humanSeats == setOf(Seat.SOUTH)
+    fun label(seat: Seat): String = when {
+        solo -> seatName(seat, game.rules)
+        seat in humanSeats -> "بازیکن ${seat.numberFa()}"
+        else -> "ربات ${seat.numberFa()}"
+    }
     var selectedIds by remember(game.round, game.turn, ui.actionSerial) {
         mutableStateOf(setOf<String>())
     }
-    val anchors = rememberTableAnchors(game.rules)
+    var revealed by remember(game.round, game.turn) {
+        mutableStateOf(humanSeats.size <= 1)
+    }
     val context = LocalContext.current
-    val handCards = game.hands[human].orEmpty()
+    val handCards = if (viewer != null && revealed) game.hands[viewer].orEmpty() else emptyList()
     val reduceMotion = remember {
         Settings.Global.getFloat(
             context.contentResolver,
@@ -169,11 +180,11 @@ private fun GharatTable(
             events.any { it is GharatEvent.CardPlacedOnTable } -> GameAudio.play(CardBazSfx.Place)
         }
         if (events.any { it is GharatEvent.MatchFinished }) {
-            val won = human in game.winner.orEmpty()
+            val won = game.winner.orEmpty().any { it in humanSeats }
             GameAudio.play(if (won) CardBazSfx.RoundWin else CardBazSfx.RoundLose)
         } else if (events.any { it is GharatEvent.RoundScored }) {
             val points = game.roundPoints
-            val won = (points[human] ?: 0) >= (points.values.maxOrNull() ?: 0)
+            val won = (humanSeats.maxOf { points[it] ?: 0 }) >= (points.values.maxOrNull() ?: 0)
             GameAudio.play(if (won) CardBazSfx.RoundWin else CardBazSfx.RoundLose)
         }
     }
@@ -182,7 +193,35 @@ private fun GharatTable(
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
             val width = constraints.maxWidth.toFloat()
             val height = constraints.maxHeight.toFloat()
-            val resolvedAnchors = anchors.resolve(width, height)
+            val order = generateSequence(game.turn) { game.rules.nextSeat(it) }
+                .take(game.activeSeats.size)
+                .toList()
+            val slots = when (game.activeSeats.size) {
+                2 -> listOf(0, 2)
+                3 -> listOf(0, 1, 2)
+                else -> listOf(0, 1, 2, 3)
+            }
+            val collectionSlots = listOf(
+                Offset(0.5f, 0.585f),
+                Offset(0.84f, 0.36f),
+                Offset(0.5f, 0.20f),
+                Offset(0.16f, 0.36f)
+            )
+            val handSlots = listOf(
+                Offset(0.5f, 0.90f),
+                Offset(0.94f, 0.36f),
+                Offset(0.5f, 0.09f),
+                Offset(0.06f, 0.36f)
+            )
+            val resolvedAnchors = ResolvedAnchors(
+                center = Offset(0.5f * width, 0.36f * height),
+                collections = order.mapIndexed { index, seat ->
+                    seat to collectionSlots[slots[index]].let { Offset(it.x * width, it.y * height) }
+                }.toMap(),
+                hands = order.mapIndexed { index, seat ->
+                    seat to handSlots[slots[index]].let { Offset(it.x * width, it.y * height) }
+                }.toMap()
+            )
             TableFelt()
 
             GharatTopBar(
@@ -195,36 +234,25 @@ private fun GharatTable(
                 Spacer(Modifier.height(84.dp))
                 Box(Modifier.weight(1f)) {
                     val waiting = ui.aiThinking ||
-                        (game.phase == Phase.PLAYER_TURN && game.turn != human)
+                        (game.phase == Phase.PLAYER_TURN && game.turn !in humanSeats)
                     if (waiting) {
                         HourglassIndicator(
                             modifier = Modifier.align(Alignment.TopCenter).padding(top = 2.dp),
                             reduceMotion = reduceMotion
                         )
                     }
-                    val opponents = game.activeSeats.filter { it != human }
-                    if (Seat.NORTH in opponents) {
+                    order.drop(1).forEachIndexed { index, seat ->
+                        val panelModifier = when (slots[index + 1]) {
+                            2 -> Modifier.align(Alignment.TopCenter).padding(top = 30.dp)
+                            1 -> Modifier.align(Alignment.CenterStart).padding(start = 4.dp).offset(y = (-40).dp)
+                            else -> Modifier.align(Alignment.CenterEnd).padding(end = 4.dp).offset(y = (-40).dp)
+                        }
                         OpponentPanel(
                             game = game,
-                            seat = Seat.NORTH,
+                            seat = seat,
+                            name = label(seat),
                             reduceMotion = reduceMotion,
-                            modifier = Modifier.align(Alignment.TopCenter).padding(top = 30.dp)
-                        )
-                    }
-                    if (Seat.WEST in opponents) {
-                        OpponentPanel(
-                            game = game,
-                            seat = Seat.WEST,
-                            reduceMotion = reduceMotion,
-                            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp).offset(y = (-40).dp)
-                        )
-                    }
-                    if (Seat.EAST in opponents) {
-                        OpponentPanel(
-                            game = game,
-                            seat = Seat.EAST,
-                            reduceMotion = reduceMotion,
-                            modifier = Modifier.align(Alignment.CenterStart).padding(start = 4.dp).offset(y = (-40).dp)
+                            modifier = panelModifier
                         )
                     }
 
@@ -234,13 +262,13 @@ private fun GharatTable(
                     )
 
                     CollectionPile(
-                        title = "دستهٔ شما",
-                        topCard = game.collections[human]?.top,
-                        count = game.collections[human]?.size ?: 0,
+                        title = if (turnSeat in humanSeats) "دست من" else "دست ${label(turnSeat)}",
+                        topCard = game.collections[turnSeat]?.top,
+                        count = game.collections[turnSeat]?.size ?: 0,
                         cardWidth = 52.dp,
                         cardHeight = 76.dp,
-                        highlighted = game.turn == human,
-                        protected = game.collections[human]?.isTopGroupProtected == true,
+                        highlighted = true,
+                        protected = game.collections[turnSeat]?.isTopGroupProtected == true,
                         animateLock = !reduceMotion,
                         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp)
                     )
@@ -252,7 +280,11 @@ private fun GharatTable(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "امتیاز این دور: ${(game.roundPoints[human] ?: 0).fa()}  •  مجموع: ${(game.matchPoints[human] ?: 0).fa()}",
+                        text = if (viewer != null) {
+                            "امتیاز این دور: ${(game.roundPoints[viewer] ?: 0).fa()}  •  مجموع: ${(game.matchPoints[viewer] ?: 0).fa()}"
+                        } else {
+                            "نوبت ${label(turnSeat)}"
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         color = CardBazColors.Gold300,
                         modifier = Modifier.padding(bottom = 6.dp)
@@ -264,12 +296,10 @@ private fun GharatTable(
                     } else {
                         0
                     }
-                    val ownTop = game.collections[human]?.top
+                    val ownTop = game.collections[turnSeat]?.top
                     val groupOk = sameRank &&
                         (selection.size >= 2 || (selection.size == 1 && ownTop?.rank == selection.first().rank))
-                    val canAct = !inputLocked &&
-                        game.phase == Phase.PLAYER_TURN &&
-                        game.turn == human
+                    val canAct = !inputLocked && viewer != null && revealed
                     HumanHand(
                         cards = handCards,
                         selectedIds = selectedIds,
@@ -350,15 +380,48 @@ private fun GharatTable(
                 )
             }
 
+            if (viewer != null && !revealed) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color(0xCC04120E))
+                ) {
+                    GlassPanel(
+                        modifier = Modifier.align(Alignment.Center).padding(28.dp),
+                        borderColor = CardBazColors.Gold500.copy(alpha = 0.8f)
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "دستگاه را به ${label(viewer)} بدهید",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = CardBazColors.Gold300
+                            )
+                            Text(
+                                text = "تا وقتی این بازیکن آماده نشود، دست کسی نمایش داده نمی‌شود",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = CardBazColors.TextSecondary,
+                                modifier = Modifier.padding(top = 6.dp)
+                            )
+                            Spacer(Modifier.height(14.dp))
+                            CardBazPrimaryButton(
+                                text = "نمایش دست من",
+                                onClick = { revealed = true }
+                            )
+                        }
+                    }
+                }
+            }
+
             if (game.phase == Phase.ROUND_OVER) {
-                RoundReportDialog(game = game, onNextRound = onNextRound, onExit = onExit)
+                RoundReportDialog(game = game, onNextRound = onNextRound, onExit = onExit, label = { label(it) })
             }
             if (game.phase == Phase.MATCH_OVER) {
                 MatchReportDialog(
                     game = game,
-                    humanSeat = human,
+                    humanSeats = humanSeats,
                     onRestart = onRestart,
-                    onExit = onExit
+                    onExit = onExit,
+                    label = { label(it) }
                 )
             }
         }
@@ -518,6 +581,7 @@ private fun CountChip(text: String, selected: Boolean, onClick: () -> Unit) {
 private fun OpponentPanel(
     game: GharatState,
     seat: Seat,
+    name: String,
     reduceMotion: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -531,7 +595,7 @@ private fun OpponentPanel(
             size = 42.dp
         )
         Text(
-            text = seatName(seat, game.rules),
+            text = name,
             style = MaterialTheme.typography.labelSmall,
             color = CardBazColors.TextPrimary,
             maxLines = 1
@@ -763,44 +827,6 @@ private fun HumanHand(
     }
 }
 
-private data class TableAnchorSpec(
-    val center: Offset,
-    val collections: Map<Seat, Offset>,
-    val hands: Map<Seat, Offset>
-) {
-    fun resolve(width: Float, height: Float): ResolvedAnchors = ResolvedAnchors(
-        center = Offset(center.x * width, center.y * height),
-        collections = collections.mapValues { Offset(it.value.x * width, it.value.y * height) },
-        hands = hands.mapValues { Offset(it.value.x * width, it.value.y * height) }
-    )
-}
-
-private data class ResolvedAnchors(
-    val center: Offset,
-    val collections: Map<Seat, Offset>,
-    val hands: Map<Seat, Offset>
-)
-
-@Composable
-private fun rememberTableAnchors(rules: GharatRules): TableAnchorSpec =
-    remember(rules.playerCount) {
-        TableAnchorSpec(
-            center = Offset(0.5f, 0.36f),
-            collections = mapOf(
-                Seat.SOUTH to Offset(0.5f, 0.585f),
-                Seat.NORTH to Offset(0.5f, 0.20f),
-                Seat.EAST to Offset(0.84f, 0.36f),
-                Seat.WEST to Offset(0.16f, 0.36f)
-            ),
-            hands = mapOf(
-                Seat.SOUTH to Offset(0.5f, 0.90f),
-                Seat.NORTH to Offset(0.5f, 0.09f),
-                Seat.EAST to Offset(0.94f, 0.36f),
-                Seat.WEST to Offset(0.06f, 0.36f)
-            )
-        )
-    }
-
 @Composable
 private fun BoxScope.CaptureAnimationLayer(
     events: List<GharatEvent>,
@@ -893,7 +919,8 @@ private fun FlyingCard(
 private fun RoundReportDialog(
     game: GharatState,
     onNextRound: () -> Unit,
-    onExit: () -> Unit
+    onExit: () -> Unit,
+    label: (Seat) -> String
 ) {
     Dialog(onDismissRequest = {}) {
         Surface(
@@ -919,7 +946,7 @@ private fun RoundReportDialog(
                 game.activeSeats.forEach { seat ->
                     GlassPanel(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            text = seatName(seat, game.rules),
+                            text = label(seat),
                             style = MaterialTheme.typography.titleMedium,
                             color = CardBazColors.Gold300
                         )
@@ -950,12 +977,13 @@ private fun RoundReportDialog(
 @Composable
 private fun MatchReportDialog(
     game: GharatState,
-    humanSeat: Seat,
+    humanSeats: Set<Seat>,
     onRestart: () -> Unit,
-    onExit: () -> Unit
+    onExit: () -> Unit,
+    label: (Seat) -> String
 ) {
     val winners = game.winner.orEmpty()
-    val humanWon = humanSeat in winners
+    val humanWon = winners.any { it in humanSeats }
     Dialog(onDismissRequest = {}) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -974,13 +1002,13 @@ private fun MatchReportDialog(
                     color = CardBazColors.Gold300
                 )
                 Text(
-                    text = winners.joinToString(" و ") { seatName(it, game.rules) },
+                    text = winners.joinToString(" و ") { label(it) },
                     style = MaterialTheme.typography.titleMedium
                 )
                 GoldDivider()
                 game.activeSeats.forEach { seat ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(seatName(seat, game.rules), color = CardBazColors.TextSecondary)
+                        Text(label(seat), color = CardBazColors.TextSecondary)
                         Text(game.matchPoints[seat]?.fa() ?: "۰", color = CardBazColors.TextPrimary)
                     }
                 }
@@ -1019,6 +1047,8 @@ private fun Rank.shortLabel(): String = when (this) {
     Rank.KING -> "K"
     Rank.ACE -> "A"
 }
+
+private fun Seat.numberFa(): String = (ordinal + 1).fa()
 
 private fun seatName(seat: Seat, rules: GharatRules): String = when (seat) {
     Seat.SOUTH -> "شما"

@@ -38,18 +38,23 @@ object GharatMotion {
 data class GharatUiState(
     val game: GharatState,
     val difficulty: AiDifficulty,
-    val humanSeat: Seat = Seat.SOUTH,
+    val humanSeats: Set<Seat> = setOf(Seat.SOUTH),
     val aiThinking: Boolean = false,
     val message: String? = null,
     val lastEvents: List<GharatEvent> = emptyList(),
     val actionSerial: Int = 0,
     val restored: Boolean = false
-)
+) {
+    /** The human who acts right now, or null while a bot holds the turn. */
+    val activeHuman: Seat?
+        get() = game.turn.takeIf { game.phase == Phase.PLAYER_TURN && it in humanSeats }
+}
 
 class GharatViewModel(
     application: Application,
     private val rules: GharatRules,
     private val difficulty: AiDifficulty,
+    private val humanSeats: Set<Seat>,
     resume: Boolean
 ) : AndroidViewModel(application) {
     private val store = GharatStore(application)
@@ -59,7 +64,10 @@ class GharatViewModel(
     )
     private val saved = store.load()
     private val canRestore = saved?.let { candidate ->
-        resume && candidate.rules == rules && candidate.difficulty == difficulty
+        resume &&
+            candidate.rules == rules &&
+            candidate.difficulty == difficulty &&
+            candidate.humanSeats == humanSeats
     } == true
 
     private val initialState = if (canRestore) {
@@ -72,6 +80,7 @@ class GharatViewModel(
         GharatUiState(
             game = initialState,
             difficulty = difficulty,
+            humanSeats = humanSeats,
             restored = canRestore
         )
     )
@@ -90,12 +99,13 @@ class GharatViewModel(
 
     fun playCard(card: Card) {
         val current = _state.value
+        val seat = current.game.turn
         if (current.game.phase != Phase.PLAYER_TURN) return
-        if (current.game.turn != current.humanSeat) return
-        if (card !in current.game.hands[current.humanSeat].orEmpty()) return
+        if (seat !in current.humanSeats) return
+        if (card !in current.game.hands[seat].orEmpty()) return
         val transition = GameEngine.reduce(
             current.game,
-            GharatCommand.PlayCard(current.humanSeat, card)
+            GharatCommand.PlayCard(seat, card)
         )
         _state.value = current.copy(
             game = transition.state,
@@ -111,15 +121,16 @@ class GharatViewModel(
     /** Places one to four equal-rank hand cards onto the human's own collection. */
     fun playGroup(cards: List<Card>) {
         val current = _state.value
+        val seat = current.game.turn
         if (current.game.phase != Phase.PLAYER_TURN) return
-        if (current.game.turn != current.humanSeat) return
+        if (seat !in current.humanSeats) return
         if (cards.size !in 1..4) return
         if (cards.distinctBy { it.rank }.size != 1) return
-        val hand = current.game.hands[current.humanSeat].orEmpty()
+        val hand = current.game.hands[seat].orEmpty()
         if (cards.distinct().size != cards.size || cards.any { it !in hand }) return
         val transition = GameEngine.reduce(
             current.game,
-            GharatCommand.PlaceGroup(current.humanSeat, cards)
+            GharatCommand.PlaceGroup(seat, cards)
         )
         _state.value = current.copy(
             game = transition.state,
@@ -157,6 +168,7 @@ class GharatViewModel(
         _state.value = GharatUiState(
             game = fresh,
             difficulty = difficulty,
+            humanSeats = humanSeats,
             lastEvents = emptyList(),
             actionSerial = 0
         )
@@ -172,7 +184,7 @@ class GharatViewModel(
     private fun startAiIfNeeded() {
         val snapshot = _state.value
         val game = snapshot.game
-        if (game.phase != Phase.PLAYER_TURN || game.turn == snapshot.humanSeat) {
+        if (game.phase != Phase.PLAYER_TURN || game.turn in snapshot.humanSeats) {
             _state.value = snapshot.copy(aiThinking = false)
             return
         }
@@ -227,9 +239,17 @@ class GharatViewModel(
         else -> 0L
     }
 
+    private fun seatWord(seat: Seat): String = when (seat) {
+        Seat.SOUTH -> "پایین"
+        Seat.EAST -> "راست"
+        Seat.NORTH -> "روبه‌رو"
+        Seat.WEST -> "چپ"
+    }
+
     private fun eventMessage(events: List<GharatEvent>): String? {
+        val humans = _state.value.humanSeats
         val lockMine = events.filterIsInstance<GharatEvent.GroupProtected>()
-            .any { it.seat == _state.value.humanSeat }
+            .any { it.seat in humans }
         val suffix = when {
             events.any { it is GharatEvent.GroupProtected } && lockMine -> " • گروه چهارتایی شما قفل شد"
             events.any { it is GharatEvent.GroupProtected } -> " • گروه چهارتایی حریف قفل شد"
@@ -237,16 +257,20 @@ class GharatViewModel(
         }
         val capture = events.filterIsInstance<GharatEvent.CardsCaptured>().lastOrNull()
         if (capture != null) {
-            val base = if (capture.capture.capturer == _state.value.humanSeat) {
+            val base = if (capture.capture.capturer in humans) {
                 "غارت شد! ${capture.capture.collectedCards.size} کارت"
             } else {
-                "حریف غارت کرد"
+                "${seatWord(capture.capture.capturer)} غارت کرد"
             }
             return base + suffix
         }
         val placed = events.filterIsInstance<GharatEvent.PairPlaced>().lastOrNull()
         if (placed != null) {
-            return "${placed.cards.size.fa()} کارت در دستهٔ شما نشست؛ نوبت شما ادامه دارد" + suffix
+            return if (placed.seat in humans) {
+                "${placed.cards.size.fa()} کارت در دستهٔ شما نشست؛ نوبت شما ادامه دارد" + suffix
+            } else {
+                "${seatWord(placed.seat)} کارت‌ها را در دستهٔ خود نشاند؛ نوبت او ادامه دارد" + suffix
+            }
         }
         if (events.any { it is GharatEvent.RoundScored }) return "پایان دور"
         if (events.any { it is GharatEvent.MatchFinished }) return "پایان بازی"
@@ -255,13 +279,13 @@ class GharatViewModel(
 
     private fun persist() {
         val snapshot = _state.value.game
-        saveScope.launch { store.save(rules, difficulty, snapshot) }
+        saveScope.launch { store.save(rules, difficulty, snapshot, humanSeats) }
     }
 
     override fun onCleared() {
         aiJob?.cancel()
         saveScope.launch {
-            store.save(rules, difficulty, _state.value.game)
+            store.save(rules, difficulty, _state.value.game, humanSeats)
             saveExecutor.shutdown()
         }
         super.onCleared()
@@ -272,9 +296,10 @@ class GharatViewModelFactory(
     private val application: Application,
     private val rules: GharatRules,
     private val difficulty: AiDifficulty,
+    private val humanSeats: Set<Seat>,
     private val resume: Boolean
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T =
-        GharatViewModel(application, rules, difficulty, resume) as T
+        GharatViewModel(application, rules, difficulty, humanSeats, resume) as T
 }
