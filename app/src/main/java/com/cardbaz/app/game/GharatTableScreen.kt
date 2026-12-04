@@ -15,6 +15,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -238,11 +241,27 @@ private fun GharatTable(
             Column(Modifier.fillMaxSize()) {
                 Spacer(Modifier.height(84.dp))
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    TableSurface(
+                    Image(
+                        painter = painterResource(id = R.drawable.casino_table),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 20.dp, vertical = 6.dp),
-                        reduceMotion = reduceMotion
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color(0x55000000),
+                                        Color(0x00000000),
+                                        Color(0x00000000),
+                                        Color(0x88000000)
+                                    )
+                                )
+                            )
                     )
                     val waiting = ui.aiThinking ||
                         (game.phase == Phase.PLAYER_TURN && game.turn !in humanSeats)
@@ -267,7 +286,9 @@ private fun GharatTable(
                                     modifier = Modifier.padding(top = 28.dp),
                                     panelWidth = 230.dp,
                                     maxShown = 7,
-                                    fanCardWidth = 34.dp
+                                    fanCardWidth = 34.dp,
+                                    handCards = game.hands[seat].orEmpty(),
+                                    handFaceUp = seat !in humanSeats && viewer != null
                                 )
                             }
                         }
@@ -283,7 +304,9 @@ private fun GharatTable(
                                     seat = seat,
                                     name = label(seat),
                                     reduceMotion = reduceMotion,
-                                    modifier = Modifier.align(Alignment.CenterStart).padding(start = 6.dp)
+                                    modifier = Modifier.align(Alignment.CenterStart).padding(start = 6.dp),
+                                    handCards = game.hands[seat].orEmpty(),
+                                    handFaceUp = seat !in humanSeats && viewer != null
                                 )
                             }
                             seatAtSlot[3]?.let { seat ->
@@ -292,7 +315,9 @@ private fun GharatTable(
                                     seat = seat,
                                     name = label(seat),
                                     reduceMotion = reduceMotion,
-                                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 6.dp)
+                                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 6.dp),
+                                    handCards = game.hands[seat].orEmpty(),
+                                    handFaceUp = seat !in humanSeats && viewer != null
                                 )
                             }
                         }
@@ -469,133 +494,6 @@ private fun GharatTable(
     }
 }
 
-@Composable
-private fun TableSurface(modifier: Modifier = Modifier, reduceMotion: Boolean = false) {
-    val breathe = rememberInfiniteTransition(label = "table")
-    val glow by breathe.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 0.75f,
-        animationSpec = infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "glow"
-    )
-    val ring by breathe.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 0.85f,
-        animationSpec = infiniteRepeatable(tween(3200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "ring"
-    )
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val corner = CornerRadius(38f, 38f)
-        drawRoundRect(
-            color = Color(0x55000000),
-            topLeft = Offset(5f, 9f),
-            size = size,
-            cornerRadius = corner
-        )
-        drawRoundRect(
-            brush = Brush.linearGradient(
-                listOf(
-                    Color(0xFF7A5230),
-                    Color(0xFF4A2E1B),
-                    Color(0xFF8A5C36),
-                    Color(0xFF3A2415)
-                ),
-                start = Offset(0f, 0f),
-                end = Offset(w, h)
-            ),
-            size = size,
-            cornerRadius = corner
-        )
-        drawRoundRect(
-            color = Color(0x33FFFFFF),
-            topLeft = Offset(3f, 2f),
-            size = Size(w - 6f, 5f),
-            cornerRadius = CornerRadius(3f, 3f)
-        )
-        for (line in 1..3) {
-            drawRoundRect(
-                color = Color(0x26000000),
-                topLeft = Offset(line * 3.2f, line * 3.2f),
-                size = Size(w - line * 6.4f, h - line * 6.4f),
-                cornerRadius = CornerRadius(38f - line * 3f, 38f - line * 3f),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.1f)
-            )
-        }
-        val inset = 15f
-        val feltSize = Size(w - inset * 2, h - inset * 2)
-        val feltCorner = CornerRadius(26f, 26f)
-        drawRoundRect(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    CardBazColors.Emerald700.copy(alpha = 0.95f),
-                    CardBazColors.Emerald900,
-                    CardBazColors.Emerald950
-                ),
-                center = Offset(w / 2f, h / 2f),
-                radius = feltSize.width * 0.72f
-            ),
-            topLeft = Offset(inset, inset),
-            size = feltSize,
-            cornerRadius = feltCorner
-        )
-        drawRoundRect(
-            brush = Brush.radialGradient(
-                colors = listOf(Color.Transparent, Color(0x66000000)),
-                center = Offset(w / 2f, h / 2f),
-                radius = feltSize.width * 0.72f
-            ),
-            topLeft = Offset(inset, inset),
-            size = feltSize,
-            cornerRadius = feltCorner
-        )
-        if (!reduceMotion) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.10f * glow),
-                        Color.Transparent
-                    ),
-                    center = Offset(w / 2f, h * 0.44f),
-                    radius = feltSize.width * 0.42f
-                ),
-                center = Offset(w / 2f, h * 0.44f),
-                radius = feltSize.width * 0.42f
-            )
-        }
-        drawRoundRect(
-            color = Color(0x55000000),
-            topLeft = Offset(inset, inset),
-            size = feltSize,
-            cornerRadius = feltCorner,
-            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f)
-        )
-        drawRoundRect(
-            color = CardBazColors.Gold500.copy(alpha = if (reduceMotion) 0.65f else ring),
-            topLeft = Offset(inset + 9f, inset + 9f),
-            size = Size(feltSize.width - 18f, feltSize.height - 18f),
-            cornerRadius = CornerRadius(20f, 20f),
-            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.2f)
-        )
-        val center = Offset(w / 2f, h / 2f)
-        val r = feltSize.height * 0.30f
-        val watermark = Color(0x160E6B57)
-        for (rotation in listOf(0f, 45f)) {
-            val square = Path()
-            for (i in 0 until 4) {
-                val angle = Math.toRadians((rotation + i * 90.0 + 45.0)).toFloat()
-                val point = Offset(
-                    center.x + r * kotlin.math.cos(angle),
-                    center.y + r * 0.72f * kotlin.math.sin(angle)
-                )
-                if (i == 0) square.moveTo(point.x, point.y) else square.lineTo(point.x, point.y)
-            }
-            square.close()
-            drawPath(square, watermark)
-        }
-    }
-}
 
 @Composable
 private fun TrendyHourglass(
@@ -880,11 +778,12 @@ private fun GharatTopBar(
 
 @Composable
 private fun HandFan(
-    count: Int,
+    cards: List<Card>,
+    faceUp: Boolean,
     maxShown: Int = 5,
-    cardWidth: Dp = 30.dp,
-    cardHeight: Dp = 44.dp
+    cardWidth: Dp = 30.dp
 ) {
+    val count = cards.size
     if (count == 0) {
         Surface(
             shape = RoundedCornerShape(50),
@@ -900,20 +799,21 @@ private fun HandFan(
         }
         return
     }
-    val shown = count.coerceIn(1, maxShown)
+    val shownCards = cards.take(maxShown)
     val step = cardWidth * 0.52f
-    val fanWidth = cardWidth + step * (shown - 1)
+    val cardHeight = cardWidth * 1.45f
+    val fanWidth = cardWidth + step * (shownCards.size - 1)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Box(Modifier.width(fanWidth).height(cardHeight + 8.dp)) {
-            repeat(shown) { index ->
-                val tilt = (index - (shown - 1) / 2f) * 4.5f
-                val lift = kotlin.math.abs(index - (shown - 1) / 2f) * 2.2f
+            shownCards.forEachIndexed { index, card ->
+                val tilt = (index - (shownCards.size - 1) / 2f) * 4.5f
+                val lift = kotlin.math.abs(index - (shownCards.size - 1) / 2f) * 2.2f
                 PlayingCard(
-                    card = CardUi(CardRank.ACE, CardSuit.SPADES, "opp-$index"),
-                    faceUp = false,
+                    card = card.toUi(),
+                    faceUp = faceUp,
                     width = cardWidth,
                     height = cardHeight,
                     modifier = Modifier
@@ -973,7 +873,9 @@ private fun OpponentPanel(
     modifier: Modifier = Modifier,
     panelWidth: Dp = 118.dp,
     maxShown: Int = 4,
-    fanCardWidth: Dp = 28.dp
+    fanCardWidth: Dp = 28.dp,
+    handCards: List<Card> = emptyList(),
+    handFaceUp: Boolean = false
 ) {
     Column(
         modifier = modifier.width(panelWidth),
@@ -999,10 +901,10 @@ private fun OpponentPanel(
         )
         Spacer(Modifier.height(4.dp))
         HandFan(
-            count = game.hands[seat]?.size ?: 0,
+            cards = handCards,
+            faceUp = handFaceUp,
             maxShown = maxShown,
-            cardWidth = fanCardWidth,
-            cardHeight = fanCardWidth * 1.45f
+            cardWidth = fanCardWidth
         )
         Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1327,8 +1229,10 @@ private fun FlyingCard(
                 )
             }
             .graphicsLayer {
-                alpha = 0.96f
-                rotationZ = (1f - t) * -8f
+                alpha = 0.97f
+                rotationZ = (1f - t) * -10f
+                scaleX = 1.06f - 0.06f * t
+                scaleY = 1.06f - 0.06f * t
             }
     )
 }

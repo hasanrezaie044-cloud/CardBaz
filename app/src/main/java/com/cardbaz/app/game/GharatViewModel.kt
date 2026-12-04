@@ -30,9 +30,9 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
 
 object GharatMotion {
-    const val PLAY_MS = 420L
-    const val CAPTURE_MS = 720L
-    const val DEAL_MS = 360L
+    const val PLAY_MS = 750L
+    const val CAPTURE_MS = 1200L
+    const val DEAL_MS = 600L
 }
 
 data class GharatUiState(
