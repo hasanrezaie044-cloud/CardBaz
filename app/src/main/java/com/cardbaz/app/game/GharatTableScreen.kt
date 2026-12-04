@@ -5,6 +5,8 @@ import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -50,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -221,7 +224,6 @@ private fun GharatTable(
                     seat to handSlots[slots[index]].let { Offset(it.x * width, it.y * height) }
                 }.toMap()
             )
-            TableFelt()
 
             GharatTopBar(
                 game = game,
@@ -232,45 +234,77 @@ private fun GharatTable(
             Column(Modifier.fillMaxSize()) {
                 Spacer(Modifier.height(84.dp))
                 Box(Modifier.weight(1f).fillMaxWidth()) {
+                    TableSurface(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 20.dp, vertical = 6.dp),
+                        reduceMotion = reduceMotion
+                    )
                     val waiting = ui.aiThinking ||
                         (game.phase == Phase.PLAYER_TURN && game.turn !in humanSeats)
-                    if (waiting) {
-                        HourglassIndicator(
-                            modifier = Modifier.align(Alignment.TopCenter).padding(top = 2.dp),
-                            reduceMotion = reduceMotion
-                        )
-                    }
-                    order.drop(1).forEachIndexed { index, seat ->
-                        val panelModifier = when (slots[index + 1]) {
-                            2 -> Modifier.align(Alignment.TopCenter).padding(top = 30.dp)
-                            1 -> Modifier.align(Alignment.CenterStart).padding(start = 4.dp).offset(y = (-40).dp)
-                            else -> Modifier.align(Alignment.CenterEnd).padding(end = 4.dp).offset(y = (-40).dp)
+                    val seatAtSlot = order.zip(slots).associate { (seat, slot) -> slot to seat }
+                    Column(Modifier.fillMaxSize()) {
+                        Box(
+                            Modifier.weight(0.34f).fillMaxWidth(),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            if (waiting) {
+                                TrendyHourglass(
+                                    active = true,
+                                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 2.dp)
+                                )
+                            }
+                            seatAtSlot[2]?.let { seat ->
+                                OpponentPanel(
+                                    game = game,
+                                    seat = seat,
+                                    name = label(seat),
+                                    reduceMotion = reduceMotion,
+                                    modifier = Modifier.padding(top = 28.dp)
+                                )
+                            }
                         }
-                        OpponentPanel(
-                            game = game,
-                            seat = seat,
-                            name = label(seat),
-                            reduceMotion = reduceMotion,
-                            modifier = panelModifier
-                        )
+                        Box(Modifier.weight(0.38f).fillMaxWidth()) {
+                            CenterTable(
+                                game = game,
+                                reduceMotion = reduceMotion,
+                                modifier = Modifier.align(Alignment.Center)
+                            )
+                            seatAtSlot[1]?.let { seat ->
+                                OpponentPanel(
+                                    game = game,
+                                    seat = seat,
+                                    name = label(seat),
+                                    reduceMotion = reduceMotion,
+                                    modifier = Modifier.align(Alignment.CenterStart).padding(start = 6.dp)
+                                )
+                            }
+                            seatAtSlot[3]?.let { seat ->
+                                OpponentPanel(
+                                    game = game,
+                                    seat = seat,
+                                    name = label(seat),
+                                    reduceMotion = reduceMotion,
+                                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 6.dp)
+                                )
+                            }
+                        }
+                        Box(
+                            Modifier.weight(0.28f).fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CollectionPile(
+                                title = if (turnSeat in humanSeats) "دست من" else "دست ${label(turnSeat)}",
+                                topCard = game.collections[turnSeat]?.top,
+                                count = game.collections[turnSeat]?.size ?: 0,
+                                cardWidth = 52.dp,
+                                cardHeight = 76.dp,
+                                highlighted = true,
+                                protected = game.collections[turnSeat]?.isTopGroupProtected == true,
+                                animateLock = !reduceMotion
+                            )
+                        }
                     }
-
-                    CenterTable(
-                        game = game,
-                        modifier = Modifier.align(Alignment.Center)
-                    )
-
-                    CollectionPile(
-                        title = if (turnSeat in humanSeats) "دست من" else "دست ${label(turnSeat)}",
-                        topCard = game.collections[turnSeat]?.top,
-                        count = game.collections[turnSeat]?.size ?: 0,
-                        cardWidth = 52.dp,
-                        cardHeight = 76.dp,
-                        highlighted = true,
-                        protected = game.collections[turnSeat]?.isTopGroupProtected == true,
-                        animateLock = !reduceMotion,
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp)
-                    )
                 }
                 Column(
                     modifier = Modifier
@@ -342,46 +376,42 @@ private fun GharatTable(
                         Spacer(Modifier.height(6.dp))
                     }
                     Row(
-                        modifier = Modifier.padding(horizontal = 24.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        CardBazPrimaryButton(
-                            text = "بازی به وسط",
-                            onClick = { onPlay(selection.first()) },
+                        IconActionButton(
                             enabled = canAct && selection.size == 1,
-                            modifier = Modifier.weight(1f)
-                        )
-                        CardBazPrimaryButton(
-                            text = "دست من",
-                            onClick = { onPlayGroup(selection) },
+                            onClick = { onPlay(selection.first()) },
+                            description = "بازی به وسط یا غارت"
+                        ) { PlayCenterIcon(canAct && selection.size == 1) }
+                        IconActionButton(
                             enabled = canAct && groupOk,
-                            modifier = Modifier.weight(1f)
-                        )
-                        PassTurnButton(
+                            onClick = { onPlayGroup(selection) },
+                            description = "نشستن در دستهٔ من"
+                        ) { HandPileIcon(canAct && groupOk) }
+                        IconActionButton(
                             enabled = canAct && game.extraTurn,
-                            onClick = onPassTurn
-                        )
+                            onClick = onPassTurn,
+                            description = "رد نوبت"
+                        ) {
+                            TrendyHourglass(
+                                active = canAct && game.extraTurn,
+                                dimmed = !(canAct && game.extraTurn),
+                                reduceMotion = reduceMotion
+                            )
+                        }
                     }
                     Text(
                         text = when {
                             selection.size >= 2 && !sameRank -> "فقط کارت‌های هم‌رتبه با هم قابل بازی‌اند"
-                            else -> "یک کارت: وسط یا غارت • هم‌رتبه‌ها: دست من • پس از امتیاز نوبت شماست؛ ساعت شنی = رد نوبت"
+                            else -> "آیکن اول: وسط یا غارت • آیکن دوم: دست من • ساعت شنی: رد نوبت"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = CardBazColors.TextSecondary,
                         modifier = Modifier.padding(top = 4.dp)
                     )
                 }
-            }
-
-            if (!reduceMotion) {
-                CaptureAnimationLayer(
-                    events = ui.lastEvents,
-                    serial = ui.actionSerial,
-                    anchors = resolvedAnchors,
-                    modifier = Modifier.fillMaxSize()
-                )
             }
 
             if (viewer != null && !revealed) {
@@ -433,53 +463,94 @@ private fun GharatTable(
 }
 
 @Composable
-private fun TableFelt() {
-    Canvas(Modifier.fillMaxSize()) {
+private fun TableSurface(modifier: Modifier = Modifier, reduceMotion: Boolean = false) {
+    val breathe = rememberInfiniteTransition(label = "table")
+    val glow by breathe.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.75f,
+        animationSpec = infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "glow"
+    )
+    val ring by breathe.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 0.85f,
+        animationSpec = infiniteRepeatable(tween(3200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "ring"
+    )
+    Canvas(modifier) {
         val w = size.width
         val h = size.height
-        val cx = w / 2f
-        val top = h * 0.105f
-        val bottom = h * 0.615f
-        val topHalf = w * 0.355f
-        val botHalf = w * 0.475f
-
-        fun trapezoid(grow: Float, dropTop: Float, liftBottom: Float): Path = Path().apply {
-            moveTo(cx - topHalf - grow, top - dropTop)
-            lineTo(cx + topHalf + grow, top - dropTop)
-            lineTo(cx + botHalf + grow * 1.2f, bottom + liftBottom)
-            lineTo(cx - botHalf - grow * 1.2f, bottom + liftBottom)
-            close()
-        }
-
-        drawPath(
-            trapezoid(grow = 10f, dropTop = 8f, liftBottom = 10f),
-            Brush.linearGradient(
-                listOf(Color(0xFF6B4629), Color(0xFF3A2415), Color(0xFF5A3A22)),
-                start = Offset(0f, top),
-                end = Offset(0f, bottom)
-            )
+        val corner = CornerRadius(38f, 38f)
+        drawRoundRect(
+            color = Color(0x55000000),
+            topLeft = Offset(5f, 9f),
+            size = size,
+            cornerRadius = corner
         )
-        val feltPath = trapezoid(grow = 0f, dropTop = 0f, liftBottom = 0f)
-        val center = Offset(cx, (top + bottom) / 2f)
-        drawPath(
-            feltPath,
-            Brush.radialGradient(
+        drawRoundRect(
+            brush = Brush.linearGradient(
+                listOf(
+                    Color(0xFF7A5230),
+                    Color(0xFF4A2E1B),
+                    Color(0xFF8A5C36),
+                    Color(0xFF3A2415)
+                ),
+                start = Offset(0f, 0f),
+                end = Offset(w, h)
+            ),
+            size = size,
+            cornerRadius = corner
+        )
+        for (line in 1..3) {
+            drawRoundRect(
+                color = Color(0x26000000),
+                topLeft = Offset(line * 3.2f, line * 3.2f),
+                size = Size(w - line * 6.4f, h - line * 6.4f),
+                cornerRadius = CornerRadius(38f - line * 3f, 38f - line * 3f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.1f)
+            )
+        }
+        val inset = 15f
+        val feltSize = Size(w - inset * 2, h - inset * 2)
+        val feltCorner = CornerRadius(26f, 26f)
+        drawRoundRect(
+            brush = Brush.radialGradient(
                 colors = listOf(
                     CardBazColors.Emerald700.copy(alpha = 0.95f),
                     CardBazColors.Emerald900,
                     CardBazColors.Emerald950
                 ),
-                center = center,
-                radius = botHalf * 1.25f
-            )
+                center = Offset(w / 2f, h / 2f),
+                radius = feltSize.width * 0.72f
+            ),
+            topLeft = Offset(inset, inset),
+            size = feltSize,
+            cornerRadius = feltCorner
         )
-        drawPath(
-            trapezoid(grow = -20f, dropTop = -14f, liftBottom = -14f),
-            CardBazColors.Gold500.copy(alpha = 0.75f),
+        if (!reduceMotion) {
+            drawRoundRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.10f * glow),
+                        Color.Transparent
+                    ),
+                    center = Offset(w / 2f, h * 0.42f),
+                    radius = feltSize.width * 0.55f
+                ),
+                topLeft = Offset(inset, inset),
+                size = feltSize,
+                cornerRadius = feltCorner
+            )
+        }
+        drawRoundRect(
+            color = CardBazColors.Gold500.copy(alpha = if (reduceMotion) 0.65f else ring),
+            topLeft = Offset(inset + 9f, inset + 9f),
+            size = Size(feltSize.width - 18f, feltSize.height - 18f),
+            cornerRadius = CornerRadius(20f, 20f),
             style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.2f)
         )
-
-        val r = (bottom - top) * 0.26f
+        val center = Offset(w / 2f, h / 2f)
+        val r = feltSize.height * 0.30f
         val watermark = Color(0x2E0E6B57)
         for (rotation in listOf(0f, 45f)) {
             val square = Path()
@@ -487,7 +558,7 @@ private fun TableFelt() {
                 val angle = Math.toRadians((rotation + i * 90.0 + 45.0)).toFloat()
                 val point = Offset(
                     center.x + r * kotlin.math.cos(angle),
-                    center.y + r * 0.62f * kotlin.math.sin(angle)
+                    center.y + r * 0.72f * kotlin.math.sin(angle)
                 )
                 if (i == 0) square.moveTo(point.x, point.y) else square.lineTo(point.x, point.y)
             }
@@ -496,92 +567,145 @@ private fun TableFelt() {
         }
     }
 }
+
 @Composable
-private fun HourglassIndicator(
+private fun TrendyHourglass(
+    active: Boolean,
     modifier: Modifier = Modifier,
-    reduceMotion: Boolean = false,
-    dimmed: Boolean = false
+    dimmed: Boolean = false,
+    reduceMotion: Boolean = false
 ) {
     val transition = rememberInfiniteTransition(label = "hourglass")
     val progress by transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(2000, easing = LinearEasing), RepeatMode.Restart),
         label = "sand"
     )
+    val flip by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 180f,
+        animationSpec = infiniteRepeatable(
+            keyframes {
+                durationMillis = 2000
+                0f at 0
+                0f at 1720
+                180f at 2000
+            },
+            RepeatMode.Restart
+        ),
+        label = "flip"
+    )
+    val halo by transition.animateFloat(
+        initialValue = 0.15f,
+        targetValue = 0.45f,
+        animationSpec = infiniteRepeatable(tween(1000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "halo"
+    )
     Canvas(modifier.size(30.dp)) {
-        val p = if (reduceMotion) 0.5f else progress
-        val s = size.width
+        val w = size.width
+        val h = size.height
+        val animate = active && !reduceMotion
+        val p = if (animate) progress else 0.5f
         val gold = if (dimmed) {
             CardBazColors.TextSecondary.copy(alpha = 0.5f)
         } else {
             CardBazColors.Gold300
         }
-        drawLine(gold, Offset(2f, 2f), Offset(s - 2f, 2f), strokeWidth = 3f)
-        drawLine(gold, Offset(2f, s - 2f), Offset(s - 2f, s - 2f), strokeWidth = 3f)
-        drawLine(gold, Offset(5f, 3f), Offset(s / 2, s / 2), strokeWidth = 2f)
-        drawLine(gold, Offset(s - 5f, 3f), Offset(s / 2, s / 2), strokeWidth = 2f)
-        drawLine(gold, Offset(5f, s - 3f), Offset(s / 2, s / 2), strokeWidth = 2f)
-        drawLine(gold, Offset(s - 5f, s - 3f), Offset(s / 2, s / 2), strokeWidth = 2f)
         val sand = if (dimmed) {
             CardBazColors.TextSecondary.copy(alpha = 0.4f)
         } else {
-            CardBazColors.Gold500.copy(alpha = 0.85f)
+            CardBazColors.Gold500
         }
-        val topHeight = (s / 2 - 7f) * (1f - p)
-        drawPath(
-            Path().apply {
-                moveTo(s * 0.24f, 5f)
-                lineTo(s * 0.76f, 5f)
-                lineTo(s / 2, 5f + topHeight.coerceAtLeast(1f))
-                close()
-            },
-            sand
-        )
-        val bottomHeight = (s / 2 - 7f) * p
-        drawPath(
-            Path().apply {
-                moveTo(s / 2, s - 5f - bottomHeight.coerceAtLeast(1f))
-                lineTo(s * 0.76f, s - 5f)
-                lineTo(s * 0.24f, s - 5f)
-                close()
-            },
-            sand
-        )
-    }
-}
-@Composable
-private fun GharatTopBar(
-    game: GharatState,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, "بازگشت", tint = CardBazColors.Gold300)
-        }
-        Column(Modifier.weight(1f)) {
-            Text("غارت", style = MaterialTheme.typography.titleLarge, color = CardBazColors.Gold300)
-            Text(
-                "دور ${game.round.fa()} • هدف ${game.rules.targetScore.fa()}",
-                style = MaterialTheme.typography.bodySmall,
-                color = CardBazColors.TextSecondary
+        if (active && !dimmed && !reduceMotion) {
+            drawCircle(
+                color = CardBazColors.Gold500.copy(alpha = halo),
+                radius = w * 0.66f,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4f)
             )
         }
-        StatusPill("دسته: ${game.stockCount.fa()}", color = CardBazColors.Emerald300)
+        rotate(if (animate) flip else 0f, pivot = Offset(w / 2, h / 2)) {
+            drawRoundRect(
+                color = gold,
+                topLeft = Offset(w * 0.12f, 1f),
+                size = Size(w * 0.76f, 3.2f),
+                cornerRadius = CornerRadius(2f, 2f)
+            )
+            drawRoundRect(
+                color = gold,
+                topLeft = Offset(w * 0.12f, h - 4.2f),
+                size = Size(w * 0.76f, 3.2f),
+                cornerRadius = CornerRadius(2f, 2f)
+            )
+            val frame = Path().apply {
+                moveTo(w * 0.24f, 5f)
+                quadraticBezierTo(w * 0.24f, h * 0.5f, w * 0.5f, h * 0.5f)
+                quadraticBezierTo(w * 0.76f, h * 0.5f, w * 0.76f, h - 5f)
+                moveTo(w * 0.76f, 5f)
+                quadraticBezierTo(w * 0.76f, h * 0.5f, w * 0.5f, h * 0.5f)
+                quadraticBezierTo(w * 0.24f, h * 0.5f, w * 0.24f, h - 5f)
+            }
+            drawPath(
+                frame,
+                gold,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = 2.1f,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round
+                )
+            )
+            val topHeight = (h / 2 - 8f) * (1f - p)
+            drawPath(
+                Path().apply {
+                    moveTo(w * 0.30f, 6f)
+                    lineTo(w * 0.70f, 6f)
+                    lineTo(w / 2, 6f + topHeight.coerceAtLeast(1f))
+                    close()
+                },
+                sand
+            )
+            val bottomHeight = (h / 2 - 8f) * p
+            drawPath(
+                Path().apply {
+                    moveTo(w / 2, h - 6f - bottomHeight.coerceAtLeast(1f))
+                    lineTo(w * 0.70f, h - 6f)
+                    lineTo(w * 0.30f, h - 6f)
+                    close()
+                },
+                sand
+            )
+            if (animate && p in 0.06f..0.94f) {
+                drawCircle(
+                    color = sand,
+                    radius = 1.5f,
+                    center = Offset(w / 2, h * 0.52f + (h * 0.34f) * p)
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun PassTurnButton(enabled: Boolean, onClick: () -> Unit) {
+private fun IconActionButton(
+    enabled: Boolean,
+    onClick: () -> Unit,
+    description: String,
+    icon: @Composable () -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed.value) 0.88f else 1f,
+        animationSpec = tween(130),
+        label = "press"
+    )
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.size(52.dp),
-        shape = RoundedCornerShape(16.dp),
+        interactionSource = interactionSource,
+        modifier = Modifier
+            .size(58.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale },
+        shape = RoundedCornerShape(18.dp),
         color = if (enabled) CardBazColors.Emerald700 else CardBazColors.SurfaceGlass,
         border = BorderStroke(
             width = if (enabled) 1.5.dp else 1.dp,
@@ -589,14 +713,67 @@ private fun PassTurnButton(enabled: Boolean, onClick: () -> Unit) {
         )
     ) {
         Box(contentAlignment = Alignment.Center) {
-            HourglassIndicator(
-                modifier = Modifier.padding(10.dp),
-                reduceMotion = !enabled,
-                dimmed = !enabled
-            )
+            icon()
         }
     }
 }
+
+@Composable
+private fun PlayCenterIcon(enabled: Boolean) {
+    val color = if (enabled) CardBazColors.Gold300 else CardBazColors.TextSecondary
+    Canvas(Modifier.size(26.dp)) {
+        val w = size.width
+        val h = size.height
+        drawCircle(
+            color = color,
+            radius = w * 0.28f,
+            center = Offset(w / 2, h * 0.66f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.2f)
+        )
+        drawLine(
+            color = color,
+            start = Offset(w / 2, h * 0.06f),
+            end = Offset(w / 2, h * 0.44f),
+            strokeWidth = 2.4f,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round
+        )
+        drawLine(
+            color = color,
+            start = Offset(w / 2 - 4.5f, h * 0.30f),
+            end = Offset(w / 2, h * 0.46f),
+            strokeWidth = 2.4f,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round
+        )
+        drawLine(
+            color = color,
+            start = Offset(w / 2 + 4.5f, h * 0.30f),
+            end = Offset(w / 2, h * 0.46f),
+            strokeWidth = 2.4f,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round
+        )
+    }
+}
+
+@Composable
+private fun HandPileIcon(enabled: Boolean) {
+    val color = if (enabled) CardBazColors.Gold300 else CardBazColors.TextSecondary
+    Canvas(Modifier.size(26.dp)) {
+        val w = size.width
+        val h = size.height
+        for (tilt in listOf(-18f, 0f, 18f)) {
+            rotate(tilt, pivot = Offset(w / 2, h * 0.92f)) {
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(w * 0.32f, h * 0.10f),
+                    size = Size(w * 0.36f, h * 0.66f),
+                    cornerRadius = CornerRadius(3.5f, 3.5f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f)
+                )
+            }
+        }
+    }
+}
+
 
 @Composable
 private fun CountChip(text: String, selected: Boolean, onClick: () -> Unit) {
@@ -618,6 +795,29 @@ private fun CountChip(text: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
+private fun PulseRing(active: Boolean, content: @Composable () -> Unit) {
+    Box {
+        if (active) {
+            val pulse = rememberInfiniteTransition(label = "avatar-pulse")
+            val alpha by pulse.animateFloat(
+                initialValue = 0.15f,
+                targetValue = 0.5f,
+                animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+                label = "alpha"
+            )
+            Canvas(Modifier.matchParentSize()) {
+                drawCircle(
+                    color = CardBazColors.Gold300.copy(alpha = alpha),
+                    radius = size.minDimension * 0.62f,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f)
+                )
+            }
+        }
+        content()
+    }
+}
+
+@Composable
 private fun OpponentPanel(
     game: GharatState,
     seat: Seat,
@@ -629,11 +829,13 @@ private fun OpponentPanel(
         modifier = modifier.width(106.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        PlayerAvatar(
-            label = seatSymbol(seat),
-            active = game.turn == seat,
-            size = 42.dp
-        )
+        PulseRing(active = game.turn == seat && !reduceMotion) {
+            PlayerAvatar(
+                label = seatSymbol(seat),
+                active = game.turn == seat,
+                size = 42.dp
+            )
+        }
         Text(
             text = name,
             style = MaterialTheme.typography.labelSmall,
@@ -666,8 +868,16 @@ private fun OpponentPanel(
 @Composable
 private fun CenterTable(
     game: GharatState,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    reduceMotion: Boolean = false
 ) {
+    val bobTransition = rememberInfiniteTransition(label = "center-bob")
+    val bob by bobTransition.animateFloat(
+        initialValue = -1.6f,
+        targetValue = 1.6f,
+        animationSpec = infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "bob"
+    )
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -679,7 +889,8 @@ private fun CenterTable(
             count = game.center.size,
             cardWidth = 58.dp,
             cardHeight = 84.dp,
-            highlighted = false
+            highlighted = false,
+            modifier = Modifier.graphicsLayer { translationY = if (reduceMotion) 0f else bob }
         )
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             PlayingCard(
@@ -849,8 +1060,14 @@ private fun HumanHand(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val density = LocalDensity.current
             cards.forEach { card ->
                 val isSelected = card.id in selectedIds
+                val lift by animateFloatAsState(
+                    targetValue = if (isSelected) -14f else 0f,
+                    animationSpec = tween(170, easing = FastOutSlowInEasing),
+                    label = "lift"
+                )
                 PlayingCard(
                     card = card.toUi(),
                     width = cardWidth,
@@ -859,7 +1076,7 @@ private fun HumanHand(
                     dimmed = !enabled,
                     onClick = if (enabled) ({ onToggle(card) }) else null,
                     modifier = Modifier.graphicsLayer {
-                        translationY = if (isSelected) -16f else 0f
+                        translationY = lift * density.density
                     }
                 )
             }
