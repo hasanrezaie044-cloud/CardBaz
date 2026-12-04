@@ -16,6 +16,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -58,8 +60,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -791,6 +795,31 @@ private fun CountChip(text: String, selected: Boolean, onClick: () -> Unit) {
                 color = if (selected) CardBazColors.Obsidian else CardBazColors.Gold300
             )
         }
+    }
+}
+
+@Composable
+private fun GharatTopBar(
+    game: GharatState,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, "بازگشت", tint = CardBazColors.Gold300)
+        }
+        Column(Modifier.weight(1f)) {
+            Text("غارت", style = MaterialTheme.typography.titleLarge, color = CardBazColors.Gold300)
+            Text(
+                "دور ${game.round.fa()} • هدف ${game.rules.targetScore.fa()}",
+                style = MaterialTheme.typography.bodySmall,
+                color = CardBazColors.TextSecondary
+            )
+        }
+        StatusPill("دسته: ${game.stockCount.fa()}", color = CardBazColors.Emerald300)
     }
 }
 
