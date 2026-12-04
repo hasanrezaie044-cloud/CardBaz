@@ -698,7 +698,7 @@ private fun IconActionButton(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed.value) 0.88f else 1f,
+        targetValue = if (pressed) 0.88f else 1f,
         animationSpec = tween(130),
         label = "press"
     )
