@@ -1,0 +1,17 @@
+plugins {
+    alias(libs.plugins.kotlin.jvm)
+}
+
+kotlin {
+    jvmToolchain(17)
+}
+
+dependencies {
+    api(project(":game:engine"))
+    testImplementation(libs.junit)
+    testImplementation(kotlin("test"))
+}
+
+tasks.test {
+    useJUnit()
+}
