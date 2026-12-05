@@ -13,6 +13,8 @@ permissions:
 
 jobs:
   build:
+    # PR #32 is verified by android-release.yml; do not also generate a Debug APK for it.
+    if: github.ref != 'refs/heads/arena/15905ce9-cardbaz' && (github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'arena/15905ce9-cardbaz')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

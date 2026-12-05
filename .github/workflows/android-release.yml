@@ -1,0 +1,119 @@
+name: Android Release
+
+on:
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Test and build signed Release APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android 36 platform and build tools
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Create a temporary CI signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEYSTORE_PATH="${RUNNER_TEMP}/cardbaz-release.jks"
+          KEY_PASSWORD="$(openssl rand -hex 32)"
+          {
+            echo "RELEASE_KEYSTORE=${KEYSTORE_PATH}"
+            echo "RELEASE_KEY_ALIAS=cardbaz-ci"
+            echo "RELEASE_KEYSTORE_PASSWORD=${KEY_PASSWORD}"
+            echo "RELEASE_KEY_PASSWORD=${KEY_PASSWORD}"
+          } >> "${GITHUB_ENV}"
+          keytool -genkeypair -noprompt \
+            -keystore "${KEYSTORE_PATH}" \
+            -storepass "${KEY_PASSWORD}" \
+            -keypass "${KEY_PASSWORD}" \
+            -alias cardbaz-ci \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=CardBaz CI Release,O=CardBaz"
+
+      - name: Run JVM tests and assemble Release APK
+        run: |
+          set -o pipefail
+          ./gradlew \
+            :game:engine:test \
+            :game:ai:test \
+            :app:assembleRelease \
+            --stacktrace --no-daemon 2>&1 | tee "${RUNNER_TEMP}/cardbaz-release-build.log"
+
+      - name: Sign and verify Release APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          RELEASE_DIR="app/build/outputs/apk/release"
+          mapfile -t UNSIGNED_APKS < <(find "${RELEASE_DIR}" -maxdepth 1 -type f -name '*.apk' -print)
+          if [[ "${#UNSIGNED_APKS[@]}" -ne 1 ]]; then
+            echo "Expected exactly one Release APK, found ${#UNSIGNED_APKS[@]}" >&2
+            find app/build/outputs -maxdepth 4 -type f -print >&2 || true
+            exit 1
+          fi
+
+          mkdir -p artifacts
+          APK="artifacts/CardBaz-release.apk"
+          APKSIGNER="${ANDROID_HOME}/build-tools/36.0.0/apksigner"
+          AAPT="${ANDROID_HOME}/build-tools/36.0.0/aapt"
+          "${APKSIGNER}" sign \
+            --ks "${RELEASE_KEYSTORE}" \
+            --ks-key-alias "${RELEASE_KEY_ALIAS}" \
+            --ks-pass "env:RELEASE_KEYSTORE_PASSWORD" \
+            --key-pass "env:RELEASE_KEY_PASSWORD" \
+            --out "${APK}" "${UNSIGNED_APKS[0]}"
+          "${APKSIGNER}" verify --verbose --print-certs "${APK}"
+          "${AAPT}" dump badging "${APK}" | sed -n '1,8p'
+          sha256sum "${APK}"
+
+          if find app/build/outputs -type f -name '*.aab' -print -quit | grep -q .; then
+            echo "Unexpected AAB output" >&2
+            exit 1
+          fi
+          if find app/build/outputs/apk/debug -type f -name '*.apk' -print -quit 2>/dev/null | grep -q .; then
+            echo "Unexpected Debug APK output" >&2
+            exit 1
+          fi
+
+      - name: Upload signed Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: CardBaz-signed-release-apk
+          path: artifacts/CardBaz-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload JVM test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cardbaz-release-test-reports
+          path: |
+            game/engine/build/reports/tests/test
+            game/ai/build/reports/tests/test
+          if-no-files-found: ignore
+          retention-days: 14
