@@ -234,9 +234,9 @@ private fun GharatTable(
     CardBazBackground {
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
             val sceneResource = when (game.activeSeats.size) {
-                2 -> R.drawable.gharat_scene_2
-                3 -> R.drawable.gharat_scene_3
-                else -> R.drawable.gharat_scene_4
+                2 -> R.drawable.gharat_pov_2_final
+                3 -> R.drawable.gharat_pov_3_final
+                else -> R.drawable.gharat_pov_4_final
             }
             Image(
                 painter = painterResource(sceneResource),
@@ -855,6 +855,14 @@ private fun GharatTopBar(
                 style = MaterialTheme.typography.bodySmall,
                 color = CardBazColors.TextSecondary
             )
+            if (game.round == 1 && game.firstHandJackAvailable) {
+                Text(
+                    "دست اول: سرباز همهٔ وسط را جمع می‌کند",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = CardBazColors.Gold300,
+                    maxLines = 1
+                )
+            }
         }
         StatusPill("دسته: ${game.stockCount.fa()}", color = CardBazColors.Emerald300)
     }

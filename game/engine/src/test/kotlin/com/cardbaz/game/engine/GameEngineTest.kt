@@ -124,6 +124,141 @@ class GameEngineTest {
     }
 
     @Test
+    fun `first dealt hand Jack captures every center card and scores them once`() {
+        val rules = GharatRules(playerCount = 2, handSize = 24, targetScore = 1000)
+        val centerCards = listOf(
+            card(Rank.TWO, Suit.HEARTS),
+            card(Rank.ACE, Suit.DIAMONDS),
+            card(Rank.FIVE, Suit.SPADES)
+        )
+        var state = baseState(
+            rules = rules,
+            center = Pile(centerCards),
+            hands = mapOf(
+                Seat.SOUTH to listOf(card(Rank.JACK, Suit.CLUBS)),
+                Seat.NORTH to listOf(card(Rank.NINE, Suit.CLUBS))
+            )
+        )
+
+        val sweep = GameEngine.reduce(
+            state,
+            GharatCommand.PlayCard(Seat.SOUTH, card(Rank.JACK, Suit.CLUBS))
+        )
+        state = sweep.state
+        val capture = sweep.events.filterIsInstance<GharatEvent.CardsCaptured>().single().capture
+
+        assertTrue(capture.jackSweep)
+        assertEquals(centerCards, capture.captures.single().cards)
+        assertEquals(centerCards + card(Rank.JACK, Suit.CLUBS), capture.collectedCards)
+        assertTrue(state.center.isEmpty)
+        assertEquals(1, state.collections.getValue(Seat.SOUTH).cards.count { it == card(Rank.JACK, Suit.CLUBS) })
+        assertEquals(1, state.collections.getValue(Seat.SOUTH).cards.count { it == centerCards[0] })
+        assertEquals(capture, (state.captureHistory.last() as CaptureRecord).capture)
+
+        val scored = GameEngine.reduce(
+            state,
+            GharatCommand.PlayCard(Seat.NORTH, card(Rank.NINE, Suit.CLUBS))
+        ).state
+        val expected = (centerCards + card(Rank.JACK, Suit.CLUBS)).sumOf { it.rank.points }
+        assertEquals(expected, scored.roundPoints.getValue(Seat.SOUTH))
+        assertFalse(scored.firstHandJackAvailable)
+    }
+
+    @Test
+    fun `Jack sweep applies to any seat in 2 3 and 4 player games`() {
+        for (playerCount in 2..4) {
+            val rules = GharatRules(playerCount = playerCount)
+            for (seat in rules.activeSeats) {
+                val jack = card(Rank.JACK, Suit.entries[seat.ordinal % Suit.entries.size])
+                val centerCards = listOf(
+                    card(Rank.TWO, Suit.CLUBS),
+                    card(Rank.FOUR, Suit.DIAMONDS),
+                    card(Rank.ACE, Suit.HEARTS)
+                )
+                val hands = rules.activeSeats.associateWith { owner ->
+                    if (owner == seat) listOf(jack) else listOf(card(Rank.SEVEN, Suit.entries[owner.ordinal % Suit.entries.size]))
+                }
+                val state = baseState(
+                    rules = rules,
+                    turn = seat,
+                    center = Pile(centerCards),
+                    hands = hands
+                )
+                val next = GameEngine.reduce(state, GharatCommand.PlayCard(seat, jack)).state
+                assertTrue(next.center.isEmpty, "playerCount=$playerCount seat=$seat")
+                assertEquals(centerCards.size + 1, next.collections.getValue(seat).size)
+                assertEquals(1, next.collections.getValue(seat).cards.count { it == jack })
+                assertEquals(1, next.collections.getValue(seat).cards.count { it == centerCards[0] })
+                assertTrue(next.captureHistory.filterIsInstance<CaptureRecord>().last().capture.jackSweep)
+            }
+        }
+    }
+
+    @Test
+    fun `first hand Jack permission expires on the first redeal and later Jack is normal`() {
+        val rules = GharatRules(playerCount = 2, handSize = 4)
+        val firstSouth = card(Rank.TWO, Suit.HEARTS)
+        val firstNorth = card(Rank.THREE, Suit.DIAMONDS)
+        val jack = card(Rank.JACK, Suit.SPADES)
+        val stock = listOf(
+            jack, card(Rank.FOUR, Suit.CLUBS), card(Rank.FIVE, Suit.HEARTS), card(Rank.SIX, Suit.DIAMONDS),
+            card(Rank.SEVEN, Suit.CLUBS), card(Rank.EIGHT, Suit.HEARTS), card(Rank.NINE, Suit.DIAMONDS), card(Rank.TEN, Suit.CLUBS)
+        )
+        var state = baseState(
+            rules = rules,
+            hands = mapOf(Seat.SOUTH to listOf(firstSouth), Seat.NORTH to listOf(firstNorth)),
+            stock = stock
+        )
+        state = GameEngine.reduce(state, GharatCommand.PlayCard(Seat.SOUTH, firstSouth)).state
+        val redeal = GameEngine.reduce(state, GharatCommand.PlayCard(Seat.NORTH, firstNorth))
+        state = redeal.state
+        assertTrue(redeal.events.any { it is GharatEvent.CardsDealt })
+        assertFalse(state.firstHandJackAvailable)
+        assertTrue(jack in state.hands.getValue(Seat.SOUTH))
+
+        val laterCenter = Pile(listOf(card(Rank.FOUR, Suit.SPADES), card(Rank.FIVE, Suit.SPADES)))
+        val staleRoundFlag = state.copy(
+            round = 2,
+            turn = Seat.SOUTH,
+            firstHandJackAvailable = true,
+            center = laterCenter
+        )
+        assertFalse(GameEngine.observation(staleRoundFlag, Seat.SOUTH).firstHandJackAvailable)
+        val guarded = GameEngine.reduce(staleRoundFlag, GharatCommand.PlayCard(Seat.SOUTH, jack))
+        assertFalse(guarded.events.filterIsInstance<GharatEvent.CardsCaptured>().any { it.capture.jackSweep })
+        val later = GameEngine.reduce(
+            state.copy(center = laterCenter),
+            GharatCommand.PlayCard(Seat.SOUTH, jack)
+        )
+        assertFalse(later.events.filterIsInstance<GharatEvent.CardsCaptured>().any { it.capture.jackSweep })
+        assertEquals(laterCenter.cards + jack, later.state.center.cards)
+        assertTrue(later.state.collections.getValue(Seat.SOUTH).isEmpty)
+
+        val nextRound = GameEngine.reduce(
+            later.state.copy(phase = Phase.ROUND_OVER),
+            GharatCommand.StartNextRound(seed = 901L)
+        ).state
+        assertFalse(nextRound.firstHandJackAvailable)
+    }
+
+    @Test
+    fun `first hand Jack cannot be used when not held or when center is empty`() {
+        val jack = card(Rank.JACK, Suit.HEARTS)
+        val absent = baseState(
+            center = Pile(listOf(card(Rank.ACE))),
+            hands = mapOf(Seat.SOUTH to listOf(card(Rank.THREE)))
+        )
+        assertFailsWith<IllegalArgumentException> {
+            GameEngine.reduce(absent, GharatCommand.PlayCard(Seat.SOUTH, jack))
+        }
+
+        val emptyCenter = baseState(hands = mapOf(Seat.SOUTH to listOf(jack)))
+        val placed = GameEngine.reduce(emptyCenter, GharatCommand.PlayCard(Seat.SOUTH, jack))
+        assertFalse(placed.events.filterIsInstance<GharatEvent.CardsCaptured>().any { it.capture.jackSweep })
+        assertEquals(listOf(jack), placed.state.center.cards)
+    }
+
+    @Test
     fun `matching opponent collection steals consecutive cards and played card lands on top`() {
         val opponentPile = Pile(
             listOf(

@@ -294,14 +294,16 @@ class GharatViewModel(
             val owner = capture.capture.captures
                 .mapNotNull { (it.source as? CaptureSource.Collection)?.owner }
                 .firstOrNull()
-            val base = if (capture.capture.capturer in humans) {
-                if (owner != null) {
+            val base = when {
+                capture.capture.jackSweep && capture.capture.capturer in humans ->
+                    "سربازِ دست اول همهٔ کارت‌های وسط را جمع کرد!"
+                capture.capture.jackSweep ->
+                    "سربازِ ${seatWord(capture.capture.capturer)} همهٔ کارت‌های وسط را جمع کرد"
+                capture.capture.capturer in humans && owner != null ->
                     "غارت از دستهٔ ${seatWord(owner)}! ${capture.capture.collectedCards.size} کارت"
-                } else {
+                capture.capture.capturer in humans ->
                     "غارت شد! ${capture.capture.collectedCards.size} کارت"
-                }
-            } else {
-                "${seatWord(capture.capture.capturer)} غارت کرد"
+                else -> "${seatWord(capture.capture.capturer)} غارت کرد"
             }
             return base + suffix
         }

@@ -64,7 +64,8 @@ object GameEngine {
             captureHistory = state.captureHistory,
             collectionTopRuns = state.activeSeats.associateWith { seat ->
                 state.collections[seat]?.topConsecutiveMatching()?.size ?: 0
-            }
+            },
+            firstHandJackAvailable = state.round == 1 && state.firstHandJackAvailable
         )
     }
 
@@ -82,7 +83,11 @@ object GameEngine {
         require(command.card in hand) { "The selected card is not in the player's hand." }
 
         val remainingHand = hand - command.card
+        val jackSweep = state.round == 1 && state.firstHandJackAvailable &&
+            command.card.rank == Rank.JACK &&
+            !state.center.isEmpty
         val centerMatches = state.center.top?.rank == command.card.rank
+        val captureCenter = jackSweep || centerMatches
         val captureOrder = otherSeatsInTurnOrder(state, command.seat)
         val matchingCollections = captureOrder.filter { owner ->
             state.rules.canCaptureCollection(command.seat, owner) &&
@@ -97,14 +102,14 @@ object GameEngine {
         var collections = state.collections
         var history = state.captureHistory
 
-        if (!centerMatches && matchingCollections.isEmpty()) {
+        if (!captureCenter && matchingCollections.isEmpty()) {
             center = Pile(center.cards + command.card)
             events += GharatEvent.CardPlacedOnTable(command.seat, command.card)
         } else {
             val captures = mutableListOf<CapturedCards>()
-            if (centerMatches) {
-                val cards = center.topConsecutiveMatching()
-                center = center.removeTopConsecutiveMatching()
+            if (captureCenter) {
+                val cards = if (jackSweep) center.cards else center.topConsecutiveMatching()
+                center = if (jackSweep) Pile() else center.removeTopConsecutiveMatching()
                 captures += CapturedCards(CaptureSource.Center, cards)
             }
             for (owner in matchingCollections) {
@@ -129,7 +134,8 @@ object GameEngine {
                 capturer = command.seat,
                 playedCard = command.card,
                 captures = captures,
-                collectedCards = block
+                collectedCards = block,
+                jackSweep = jackSweep
             )
             history = history + CaptureRecord(publicCapture)
             events += GharatEvent.CardsCaptured(publicCapture)
@@ -142,7 +148,7 @@ object GameEngine {
             collections = collections,
             captureHistory = history
         )
-        val captured = centerMatches || matchingCollections.isNotEmpty()
+        val captured = captureCenter || matchingCollections.isNotEmpty()
         return advanceAfterPlay(afterPlay, events, keepTurn = captured)
     }
 
@@ -276,14 +282,20 @@ object GameEngine {
             val events = priorEvents + GharatEvent.CardsDealt(
                 base.activeSeats.associateWith { base.rules.handSize }
             )
-            val redealt = base.copy(hands = hands, stock = stock)
+            // This is the boundary after the initial dealt hand. The Jack sweep
+            // never returns for later hand batches or future scored rounds.
+            val redealt = base.copy(
+                hands = hands,
+                stock = stock,
+                firstHandJackAvailable = false
+            )
             return Transition(
                 redealt.copy(turn = nextTurnSeat(redealt, keepTurn)),
                 events
             )
         }
 
-        return scoreRound(base, priorEvents)
+        return scoreRound(base.copy(firstHandJackAvailable = false), priorEvents)
     }
 
     private fun scoreRound(
@@ -367,7 +379,8 @@ object GameEngine {
             collections = state.activeSeats.associateWith { Pile() },
             roundPoints = emptyMap(),
             winner = null,
-            captureHistory = emptyList()
+            captureHistory = emptyList(),
+            firstHandJackAvailable = false
         )
         val events = listOf(
             GharatEvent.RoundStarted(next.round, dealer, firstPlayer, center.top),

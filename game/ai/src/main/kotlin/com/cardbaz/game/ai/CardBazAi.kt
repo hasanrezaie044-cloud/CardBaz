@@ -34,6 +34,9 @@ class CardBazAi(
         require(observation.phase == Phase.PLAYER_TURN)
         val legal = observation.legalCards
         require(legal.isNotEmpty()) { "The AI has no legal card." }
+        if (observation.firstHandJackAvailable && observation.centerCount > 0) {
+            legal.firstOrNull { it.rank == com.cardbaz.game.engine.Rank.JACK }?.let { return it }
+        }
         if (legal.size == 1) return legal.first()
 
         val publicCollections = if (difficulty == AiDifficulty.HARD) {

@@ -84,6 +84,24 @@ class CardBazAiTest {
     }
 
     @Test
+    fun `AI uses first-hand Jack sweep and returns to normal choices later`() {
+        val state = GameEngine.newMatch(GharatRules(playerCount = 2), seed = 21).state.copy(
+            turn = Seat.SOUTH,
+            hands = mapOf(
+                Seat.SOUTH to listOf(card(Rank.JACK, Suit.SPADES), card(Rank.THREE, Suit.HEARTS)),
+                Seat.NORTH to listOf(card(Rank.FOUR), card(Rank.FIVE))
+            ),
+            center = Pile(listOf(card(Rank.THREE, Suit.DIAMONDS))),
+            firstHandJackAvailable = true
+        )
+        val ai = CardBazAi(AiDifficulty.HARD, seed = 2)
+        assertEquals(card(Rank.JACK, Suit.SPADES), ai.chooseCard(GameEngine.observation(state, Seat.SOUTH)))
+
+        val laterHand = state.copy(firstHandJackAvailable = false)
+        assertEquals(card(Rank.THREE, Suit.HEARTS), ai.chooseCard(GameEngine.observation(laterHand, Seat.SOUTH)))
+    }
+
+    @Test
     fun `AI choice remains legal when no capture exists`() {
         val state = GameEngine.newMatch(GharatRules(playerCount = 3), seed = 77).state
         for (difficulty in AiDifficulty.entries) {

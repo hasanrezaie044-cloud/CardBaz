@@ -140,7 +140,9 @@ data class PublicCapture(
     val capturer: Seat,
     val playedCard: Card,
     val captures: List<CapturedCards>,
-    val collectedCards: List<Card>
+    val collectedCards: List<Card>,
+    /** True only when the first-hand Jack rule swept the complete center pile. */
+    val jackSweep: Boolean = false
 )
 
 data class GharatState(
@@ -158,6 +160,8 @@ data class GharatState(
     val matchPoints: Map<Seat, Int> = emptyMap(),
     val winner: Set<Seat>? = null,
     val captureHistory: List<PublicRecord> = emptyList(),
+    /** True only during the initial dealt hand of a match; expires at its redeal. */
+    val firstHandJackAvailable: Boolean = true,
     /** True while the turn holder earned a continuation and may pass instead. */
     val extraTurn: Boolean = false
 ) {
@@ -230,7 +234,8 @@ data class GharatObservation(
     val roundPoints: Map<Seat, Int>,
     val matchPoints: Map<Seat, Int>,
     val captureHistory: List<PublicRecord>,
-    val collectionTopRuns: Map<Seat, Int>
+    val collectionTopRuns: Map<Seat, Int>,
+    val firstHandJackAvailable: Boolean = false
 ) {
     val isMyTurn: Boolean get() = phase == Phase.PLAYER_TURN && turn == seat
     val legalCards: List<Card> get() = if (isMyTurn) hand else emptyList()

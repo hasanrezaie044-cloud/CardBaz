@@ -129,6 +129,7 @@ class GharatStore(context: Context) {
             JSONArray().apply { seats.forEach { put(it.name) } }
         })
         put("extraTurn", state.extraTurn)
+        put("firstHandJackAvailable", state.firstHandJackAvailable)
         put("captureHistory", JSONArray().apply {
             state.captureHistory.forEach { record ->
                 put(
@@ -161,6 +162,13 @@ class GharatStore(context: Context) {
             matchPoints = readSeatInts(json.optJSONObject("matchPoints")),
             winner = json.optJSONArray("winner")?.let(::readSeats),
             captureHistory = json.optJSONArray("captureHistory")?.let(::readRecords).orEmpty(),
+            firstHandJackAvailable = json.optBoolean(
+                "firstHandJackAvailable",
+                json.optInt("round", 1) == 1 &&
+                    Phase.valueOf(json.getString("phase")) == Phase.PLAYER_TURN &&
+                    readCards(json.getJSONArray("stock")).size ==
+                    (52 - rules.initialCenterCards - rules.playerCount * rules.handSize)
+            ),
             extraTurn = json.optBoolean("extraTurn", false)
         )
     }
@@ -169,6 +177,7 @@ class GharatStore(context: Context) {
         put("capturer", capture.capturer.name)
         put("playedCard", writeCard(capture.playedCard))
         put("collectedCards", writeCards(capture.collectedCards))
+        put("jackSweep", capture.jackSweep)
         put("captures", JSONArray().apply {
             capture.captures.forEach { captured ->
                 put(JSONObject().apply {
@@ -198,7 +207,8 @@ class GharatStore(context: Context) {
                         capturer = Seat.valueOf(item.getString("capturer")),
                         playedCard = readCard(item.getJSONObject("playedCard")),
                         captures = item.getJSONArray("captures").let(::readCapturedCards),
-                        collectedCards = readCards(item.getJSONArray("collectedCards"))
+                        collectedCards = readCards(item.getJSONArray("collectedCards")),
+                        jackSweep = item.optBoolean("jackSweep", false)
                     )
                 )
             }
