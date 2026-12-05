@@ -8,7 +8,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,8 +27,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -88,7 +85,7 @@ fun PlayingCard(
         shadowElevation = if (selected) 14.dp else 5.dp
     ) {
         if (faceUp) {
-            FaceUpCard(card)
+            FaceUpCard(card, cardWidth = width)
         } else {
             CardBackPattern()
         }
@@ -96,8 +93,10 @@ fun PlayingCard(
 }
 
 @Composable
-private fun FaceUpCard(card: CardUi) {
+private fun FaceUpCard(card: CardUi, cardWidth: Dp) {
     val color = if (card.suit.isRed) CardBazColors.CardRed else CardBazColors.CardBlack
+    val cornerRadius = cardWidth * 0.11f
+    val compactIndex = cardWidth < 52.dp
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -107,24 +106,39 @@ private fun FaceUpCard(card: CardUi) {
                     start = Offset(0f, 0f),
                     end = Offset(0f, 100f)
                 ),
-                RoundedCornerShape(10.dp)
+                RoundedCornerShape(cornerRadius)
             )
-            .border(0.6.dp, Color(0x33000000), RoundedCornerShape(10.dp))
+            .border(0.6.dp, Color(0x33000000), RoundedCornerShape(cornerRadius))
     ) {
-        CornerIndex(card, color, Modifier.align(Alignment.TopStart).padding(5.dp, 4.dp))
+        val cornerPadding = if (compactIndex) 3.dp else 5.dp
         CornerIndex(
             card,
             color,
-            Modifier.align(Alignment.BottomEnd).padding(5.dp, 4.dp).graphicsLayer { rotationZ = 180f }
+            Modifier.align(Alignment.TopStart).padding(cornerPadding, if (compactIndex) 3.dp else 4.dp),
+            compact = compactIndex
         )
-        Box(modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 15.dp)) {
+        CornerIndex(
+            card,
+            color,
+            Modifier.align(Alignment.BottomEnd).padding(cornerPadding, if (compactIndex) 3.dp else 4.dp).graphicsLayer { rotationZ = 180f },
+            compact = compactIndex
+        )
+        Box(
+            modifier = Modifier.fillMaxSize().padding(
+                horizontal = cardWidth * 0.11f,
+                vertical = cardWidth * 0.21f
+            )
+        ) {
             when (card.rank) {
                 CardRank.ACE -> SuitSymbol(
                     suit = card.suit,
                     color = color,
                     modifier = Modifier.align(Alignment.Center).fillMaxSize(0.52f)
                 )
-                CardRank.JACK, CardRank.QUEEN, CardRank.KING -> CourtPortrait(card)
+                CardRank.JACK, CardRank.QUEEN, CardRank.KING -> CourtFace(
+                    rank = card.rank,
+                    ink = color
+                )
                 else -> PipField(card, color)
             }
         }
@@ -246,85 +260,110 @@ fun SuitSymbol(suit: CardSuit, color: Color, modifier: Modifier = Modifier) {
     }
 }
 @Composable
-private fun CornerIndex(card: CardUi, color: Color, modifier: Modifier) {
+private fun CornerIndex(card: CardUi, color: Color, modifier: Modifier, compact: Boolean) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = card.rank.label,
             color = color,
-            style = MaterialTheme.typography.titleSmall,
+            style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold
         )
         SuitSymbol(
             suit = card.suit,
             color = color,
-            modifier = Modifier.size(9.dp)
+            modifier = Modifier.size(if (compact) 7.dp else 9.dp)
         )
     }
 }
 
+/**
+ * A suit-ink engraved court illustration drawn without raster card indices.
+ * Keeping the illustration independent from the corner indices prevents the
+ * doubled Q/K/J and pip artifacts caused by embedding a whole card face here.
+ */
 @Composable
-private fun BoxScope.CourtPortrait(card: CardUi) {
-    Image(
-        painter = painterResource(id = courtArtRes(card.rank, card.suit)),
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        modifier = Modifier
-            .fillMaxSize()
-            .clip(RoundedCornerShape(9.dp))
-    )
-    IndexChip(card, Modifier.align(Alignment.TopStart).padding(2.5.dp))
-    IndexChip(
-        card,
-        Modifier.align(Alignment.BottomEnd).padding(2.5.dp).graphicsLayer { rotationZ = 180f }
-    )
-}
+private fun CourtFace(rank: CardRank, ink: Color) {
+    Canvas(Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        val gold = Color(0xFF9B7B43).copy(alpha = 0.72f)
+        val fine = ink.copy(alpha = 0.58f)
+        val cx = w * 0.5f
 
-/** Small white index tab so rank and suit stay readable at any card size. */
-@Composable
-private fun IndexChip(card: CardUi, modifier: Modifier = Modifier) {
-    val color = if (card.suit.isRed) CardBazColors.CardRed else CardBazColors.CardBlack
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(4.dp),
-        color = Color.White.copy(alpha = 0.94f)
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = card.rank.label,
-                color = color,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Black
-            )
-            SuitSymbol(suit = card.suit, color = color, modifier = Modifier.size(8.dp))
+        // Delicate engraved oval frame and crown-shaped crest.
+        drawOval(
+            color = gold,
+            topLeft = Offset(w * 0.13f, h * 0.08f),
+            size = androidx.compose.ui.geometry.Size(w * 0.74f, h * 0.84f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.8.dp.toPx())
+        )
+        val crest = Path().apply {
+            moveTo(w * 0.30f, h * 0.31f)
+            lineTo(w * 0.30f, h * 0.19f)
+            lineTo(w * 0.39f, h * 0.25f)
+            lineTo(cx, h * if (rank == CardRank.KING) 0.13f else 0.21f)
+            lineTo(w * 0.61f, h * 0.25f)
+            lineTo(w * 0.70f, h * 0.19f)
+            lineTo(w * 0.70f, h * 0.31f)
+            close()
+        }
+        drawPath(crest, fine, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
+
+        // Robed bust: intentionally engraved and abstract, not a cartoon face.
+        val shoulders = Path().apply {
+            moveTo(w * 0.20f, h * 0.84f)
+            cubicTo(w * 0.22f, h * 0.64f, w * 0.34f, h * 0.56f, cx, h * 0.56f)
+            cubicTo(w * 0.66f, h * 0.56f, w * 0.78f, h * 0.64f, w * 0.80f, h * 0.84f)
+            close()
+        }
+        drawPath(shoulders, ink.copy(alpha = 0.12f))
+        drawPath(shoulders, fine, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
+        drawLine(gold, Offset(w * 0.31f, h * 0.78f), Offset(w * 0.69f, h * 0.78f), 0.8.dp.toPx())
+        drawLine(fine, Offset(cx, h * 0.61f), Offset(cx, h * 0.82f), 0.8.dp.toPx())
+        drawLine(fine, Offset(w * 0.37f, h * 0.68f), Offset(w * 0.48f, h * 0.75f), 0.7.dp.toPx())
+        drawLine(fine, Offset(w * 0.63f, h * 0.68f), Offset(w * 0.52f, h * 0.75f), 0.7.dp.toPx())
+
+        // Blank, featureless head under a rank-specific crown / hair silhouette.
+        drawCircle(
+            color = CardBazColors.CardIvory,
+            radius = w * 0.105f,
+            center = Offset(cx, h * 0.40f)
+        )
+        drawCircle(
+            color = fine,
+            radius = w * 0.105f,
+            center = Offset(cx, h * 0.40f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.8.dp.toPx())
+        )
+        val hair = Path().apply {
+            moveTo(w * 0.37f, h * 0.39f)
+            cubicTo(w * 0.34f, h * 0.28f, w * 0.40f, h * 0.25f, cx, h * 0.25f)
+            cubicTo(w * 0.60f, h * 0.25f, w * 0.66f, h * 0.30f, w * 0.63f, h * 0.40f)
+            lineTo(w * 0.59f, h * 0.34f)
+            lineTo(w * 0.41f, h * 0.34f)
+            close()
+        }
+        drawPath(hair, ink.copy(alpha = 0.82f))
+        drawPath(hair, gold, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.7.dp.toPx()))
+
+        // Collar and small engraved ornaments vary by court rank without adding glyphs.
+        val collar = Path().apply {
+            moveTo(w * 0.39f, h * 0.56f)
+            lineTo(cx, h * 0.66f)
+            lineTo(w * 0.61f, h * 0.56f)
+            lineTo(w * 0.56f, h * 0.54f)
+            lineTo(cx, h * 0.59f)
+            lineTo(w * 0.44f, h * 0.54f)
+            close()
+        }
+        drawPath(collar, gold.copy(alpha = if (rank == CardRank.QUEEN) 0.95f else 0.72f))
+        val ornamentRadius = if (rank == CardRank.KING) w * 0.018f else w * 0.013f
+        listOf(0.70f, 0.74f, 0.78f).forEach { y ->
+            drawCircle(gold, ornamentRadius, Offset(cx, h * y))
         }
     }
 }
 
-/** Traditional engraved court portraits, one per rank and suit. */
-private fun courtArtRes(rank: CardRank, suit: CardSuit): Int = when (rank) {
-    CardRank.JACK -> when (suit) {
-        CardSuit.SPADES -> R.drawable.court_j_spades
-        CardSuit.HEARTS -> R.drawable.court_j_hearts
-        CardSuit.DIAMONDS -> R.drawable.court_j_diamonds
-        CardSuit.CLUBS -> R.drawable.court_j_clubs
-    }
-    CardRank.QUEEN -> when (suit) {
-        CardSuit.SPADES -> R.drawable.court_q_spades
-        CardSuit.HEARTS -> R.drawable.court_q_hearts
-        CardSuit.DIAMONDS -> R.drawable.court_q_diamonds
-        CardSuit.CLUBS -> R.drawable.court_q_clubs
-    }
-    CardRank.KING -> when (suit) {
-        CardSuit.SPADES -> R.drawable.court_k_spades
-        CardSuit.HEARTS -> R.drawable.court_k_hearts
-        CardSuit.DIAMONDS -> R.drawable.court_k_diamonds
-        CardSuit.CLUBS -> R.drawable.court_k_clubs
-    }
-    else -> R.drawable.court_j_spades
-}
 @Composable
 private fun CardBackPattern() {
     Image(
@@ -346,7 +385,10 @@ fun CardFan(
         modifier = modifier.fillMaxWidth().height(176.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
-        val spread = maxWidth * 0.76f
+        val handCount = cards.size.coerceAtLeast(1)
+        val cardWidth = ((maxWidth - 8.dp * (handCount - 1)) / handCount).coerceIn(36.dp, 72.dp)
+        val cardHeight = cardWidth * 1.45f
+        val spread = (maxWidth - cardWidth).coerceAtLeast(0.dp)
         cards.forEachIndexed { index, card ->
             val fraction = if (cards.size == 1) 0.5f else index / (cards.lastIndex.toFloat())
             val x = if (cards.size == 1) 0.dp else -spread / 2f + spread * fraction
@@ -354,8 +396,8 @@ fun CardFan(
             val selected = card.id in selectedIds
             PlayingCard(
                 card = card,
-                width = 64.dp,
-                height = 94.dp,
+                width = cardWidth,
+                height = cardHeight,
                 selected = selected,
                 dimmed = card.id !in legalIds,
                 onClick = if (onCardClick != null && card.id in legalIds) {
