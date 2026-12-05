@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -94,6 +93,7 @@ import com.cardbaz.core.designsystem.GoldDivider
 import com.cardbaz.core.designsystem.PlayingCard
 import com.cardbaz.core.designsystem.StatusPill
 import com.cardbaz.game.ai.AiDifficulty
+import com.cardbaz.game.engine.CaptureRecord
 import com.cardbaz.game.engine.CaptureSource
 import com.cardbaz.game.engine.Card
 import com.cardbaz.game.engine.GharatEvent
@@ -267,7 +267,6 @@ private fun GharatTable(
                 3 -> listOf(0, 1, 2)
                 else -> listOf(0, 1, 2, 3)
             }
-            val seatAtSlot = game.activeSeats.zip(slots).associate { (seat, slot) -> slot to seat }
             val collectionSlots = listOf(
                 Offset(0.70f, 0.66f),
                 Offset(0.83f, 0.50f),
@@ -280,6 +279,9 @@ private fun GharatTable(
                 Offset(0.50f, 0.25f),
                 Offset(0.14f, 0.46f)
             )
+            val capturedCardWidth = (mainHandCardWidth * 0.60f).coerceIn(34.dp, 52.dp)
+            val capturedIndicatorWidth = maxOf(capturedCardWidth, 88.dp)
+            val capturedCardHeight = capturedCardWidth * 1.45f
             val resolvedAnchors = ResolvedAnchors(
                 center = Offset(0.5f * width, 0.57f * height),
                 stock = Offset(0.5f * width + with(density) { stockOffset.toPx() }, 0.57f * height),
@@ -290,9 +292,6 @@ private fun GharatTable(
                     seat to handSlots[slots[index]].let { Offset(it.x * width, it.y * height) }
                 }.toMap()
             )
-            val sidePanelWidth = (maxWidth * 0.28f).coerceIn(92.dp, 116.dp)
-            val farPanelWidth = (maxWidth * 0.82f).coerceIn(230.dp, 320.dp)
-            val ownPanelWidth = (maxWidth * 0.64f).coerceIn(210.dp, 300.dp)
 
             Column(Modifier.fillMaxSize()) {
                 GharatTopBar(
@@ -310,51 +309,24 @@ private fun GharatTable(
                             modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 10.dp)
                         )
                     }
-                    seatAtSlot[2]?.let { seat ->
-                        OpponentPanel(
-                            game = game,
-                            seat = seat,
-                            name = label(seat),
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .offset(y = maxHeight * 0.36f)
-                                .width(farPanelWidth),
-                            cardWidth = 50.dp,
-                            stealable = stealableSeat(seat),
+                    game.activeSeats.forEachIndexed { index, seat ->
+                        val slot = collectionSlots[slots[index]]
+                        val stealable = stealableSeat(seat)
+                        LatestCapturedCard(
+                            card = game.latestCapturedCard(seat),
+                            title = if (seat == localSeat) "آخرین کارت من" else label(seat),
+                            cardWidth = capturedCardWidth,
+                            highlighted = stealable || (game.turn == seat && seat == localSeat),
                             armed = armedSeat(seat),
-                            onSteal = { onStealClick(seat) }
-                        )
-                    }
-                    seatAtSlot[3]?.let { seat ->
-                        OpponentPanel(
-                            game = game,
-                            seat = seat,
-                            name = label(seat),
+                            stealable = stealable,
+                            onClick = if (stealable) ({ onStealClick(seat) }) else null,
                             modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .offset(y = maxHeight * 0.03f)
-                                .width(sidePanelWidth)
-                                .padding(start = 3.dp),
-                            cardWidth = (sidePanelWidth * 0.48f).coerceIn(42.dp, 48.dp),
-                            stealable = stealableSeat(seat),
-                            armed = armedSeat(seat),
-                            onSteal = { onStealClick(seat) }
-                        )
-                    }
-                    seatAtSlot[1]?.let { seat ->
-                        OpponentPanel(
-                            game = game,
-                            seat = seat,
-                            name = label(seat),
-                            modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .offset(y = maxHeight * 0.03f)
-                                .width(sidePanelWidth)
-                                .padding(end = 3.dp),
-                            cardWidth = (sidePanelWidth * 0.48f).coerceIn(42.dp, 48.dp),
-                            stealable = stealableSeat(seat),
-                            armed = armedSeat(seat),
-                            onSteal = { onStealClick(seat) }
+                                .width(capturedIndicatorWidth)
+                                .offset(
+                                    x = maxWidth * slot.x - capturedIndicatorWidth / 2,
+                                    y = maxHeight * slot.y - capturedCardHeight / 2 - 22.dp
+                                )
+                                .zIndex(2f)
                         )
                     }
                     CenterTable(
@@ -364,18 +336,6 @@ private fun GharatTable(
                             .align(Alignment.Center)
                             .offset(y = maxHeight * 0.25f)
                             .fillMaxWidth(0.42f)
-                    )
-                    CapturedCardsField(
-                        cards = game.collections[localSeat]?.cards.orEmpty(),
-                        title = if (localSeat in humanSeats) "دستهٔ من" else "دستهٔ ${label(localSeat)}",
-                        cardWidth = 49.dp,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .width(ownPanelWidth)
-                            .padding(end = 3.dp, bottom = 2.dp),
-                        prominent = true,
-                        highlighted = game.turn == localSeat,
-                        protectedTop = game.collections[localSeat]?.isTopGroupProtected == true
                     )
                 }
                 Column(
@@ -490,6 +450,7 @@ private fun GharatTable(
                     centerCardWidth = centerCardWidth,
                     humanSeats = humanSeats,
                     mainHandCardWidth = mainHandCardWidth,
+                    capturedCardWidth = capturedCardWidth,
                     modifier = Modifier.fillMaxSize()
                 )
                 DealAnimationLayer(
@@ -963,152 +924,48 @@ private fun HiddenHandFan(
     }
 }
 @Composable
-private fun OpponentPanel(
-    game: GharatState,
-    seat: Seat,
-    name: String,
-    modifier: Modifier = Modifier,
-    cardWidth: Dp,
-    stealable: Boolean = false,
-    armed: Boolean = false,
-    onSteal: (() -> Unit)? = null
-) {
-    CapturedCardsField(
-        cards = game.collections[seat]?.cards.orEmpty(),
-        title = name,
-        cardWidth = cardWidth,
-        modifier = modifier,
-        highlighted = game.turn == seat,
-        stealable = stealable,
-        armed = armed,
-        protectedTop = game.collections[seat]?.isTopGroupProtected == true,
-        onClick = if (stealable) onSteal else null
-    )
-}
-
-/** Shows every public captured card as a face-up card from the shared renderer. */
-@Composable
-private fun CapturedCardsField(
-    cards: List<Card>,
+private fun LatestCapturedCard(
+    card: Card?,
     title: String,
     cardWidth: Dp,
     modifier: Modifier = Modifier,
-    prominent: Boolean = false,
     highlighted: Boolean = false,
-    stealable: Boolean = false,
     armed: Boolean = false,
-    protectedTop: Boolean = false,
+    stealable: Boolean = false,
     onClick: (() -> Unit)? = null
 ) {
-    val cardHeight = cardWidth * 1.45f
-    val scrollState = rememberScrollState()
-    LaunchedEffect(cards.lastOrNull()) { scrollState.animateScrollTo(0) }
-    val headerColor = if (stealable || armed) CardBazColors.Gold300 else CardBazColors.TextPrimary
-    val content: @Composable () -> Unit = {
-        Column(Modifier.padding(if (prominent) 8.dp else 5.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = title,
-                    style = if (prominent) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall,
-                    color = headerColor,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f)
-                )
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = CardBazColors.Obsidian,
-                    border = BorderStroke(0.8.dp, CardBazColors.Gold500.copy(alpha = 0.8f))
-                ) {
-                    Text(
-                        text = cards.size.fa(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = CardBazColors.Gold300,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                    )
-                }
-            }
-            if (cards.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxWidth().height(cardHeight + 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        "هنوز کارتی جمع نشده",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = CardBazColors.TextSecondary,
-                        maxLines = 1
-                    )
-                }
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(cardHeight + 8.dp)
-                        .horizontalScroll(scrollState),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    cards.asReversed().forEachIndexed { index, card ->
-                        val isTop = index == 0
-                        Box {
-                            PlayingCard(
-                                card = card.toUi(),
-                                width = cardWidth,
-                                height = cardHeight,
-                                selected = (armed && isTop) || (highlighted && isTop && !prominent),
-                                onClick = if (stealable) ({ onClick?.invoke() }) else null
-                            )
-                            if (protectedTop && isTop) {
-                                Surface(
-                                    modifier = Modifier.align(Alignment.TopStart).offset(x = (-3).dp, y = (-3).dp),
-                                    shape = RoundedCornerShape(50),
-                                    color = CardBazColors.Gold500,
-                                    border = BorderStroke(1.dp, CardBazColors.Gold300)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Lock,
-                                        contentDescription = "گروه چهارتایی قفل شده",
-                                        tint = CardBazColors.Obsidian,
-                                        modifier = Modifier.padding(2.dp).size(10.dp)
-                                    )
-                                }
-                            }
-                            if (stealable && isTop) {
-                                Box(
-                                    Modifier.align(Alignment.BottomCenter)
-                                        .fillMaxWidth(0.9f)
-                                        .height(2.dp)
-                                        .background(if (armed) CardBazColors.Gold300 else CardBazColors.Gold500)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
+    if (card == null) return
+
+    val appearance = remember { Animatable(1f) }
+    LaunchedEffect(card.id) {
+        appearance.snapTo(0.88f)
+        appearance.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
     }
-    if (prominent) {
-        Surface(
-            modifier = modifier,
-            shape = RoundedCornerShape(16.dp),
-            color = CardBazColors.Obsidian.copy(alpha = 0.84f),
-            border = BorderStroke(1.2.dp, CardBazColors.Gold500.copy(alpha = 0.88f)),
-            shadowElevation = 7.dp
-        ) { content() }
-    } else {
-        Surface(
-            modifier = modifier,
-            shape = RoundedCornerShape(14.dp),
-            color = CardBazColors.Obsidian.copy(alpha = 0.70f),
-            border = BorderStroke(
-                if (armed) 1.5.dp else 0.8.dp,
-                if (stealable || armed) CardBazColors.Gold300 else CardBazColors.Gold900.copy(alpha = 0.72f)
-            ),
-            shadowElevation = 4.dp
-        ) { content() }
+    Column(
+        modifier = modifier.graphicsLayer {
+            scaleX = appearance.value
+            scaleY = appearance.value
+        },
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (stealable || armed) CardBazColors.Gold300 else CardBazColors.TextPrimary,
+            maxLines = 1,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(2.dp))
+        PlayingCard(
+            card = card.toUi(),
+            width = cardWidth,
+            height = cardWidth * 1.45f,
+            selected = highlighted || armed,
+            onClick = onClick,
+            modifier = Modifier.semantics {
+                contentDescription = "$title: ${card.rank} ${card.suit}"
+            }
+        )
     }
 }
 
@@ -1328,6 +1185,7 @@ private fun BoxScope.CaptureAnimationLayer(
     centerCardWidth: Dp,
     humanSeats: Set<Seat>,
     mainHandCardWidth: Dp,
+    capturedCardWidth: Dp,
     modifier: Modifier = Modifier
 ) {
     if (serial == 0) return
@@ -1365,34 +1223,35 @@ private fun BoxScope.CaptureAnimationLayer(
                 start = start,
                 end = end,
                 startWidth = if (played.seat in humanSeats) mainHandCardWidth else opponentHandCardWidth(played.seat),
-                targetWidth = if (capture != null) collectionCardWidth(played.seat) else centerCardWidth,
+                targetWidth = if (capture != null) capturedCardWidth else centerCardWidth,
                 onTop = capture != null && playedOnTop,
                 progress = progress.value
             )
         }
         if (capture != null) {
             val destination = anchors.collections[capture.capturer] ?: anchors.center
-            capture.captures.forEach { captured ->
-                val start = when (val source = captured.source) {
-                    CaptureSource.Center -> anchors.center
+            val latestCard = capture.collectedCards.lastOrNull()
+            val latestSource = latestCard?.let { latest ->
+                capture.captures.lastOrNull { latest in it.cards }?.source
+            }
+            if (latestCard != null && latestCard != played?.card) {
+                val start = when (val source = latestSource) {
+                    CaptureSource.Center, null -> anchors.center
                     is CaptureSource.Collection -> anchors.collections[source.owner] ?: anchors.center
                 }
-                val sourceWidth = when (val source = captured.source) {
-                    CaptureSource.Center -> centerCardWidth
-                    is CaptureSource.Collection -> collectionCardWidth(source.owner)
+                val sourceWidth = when (latestSource) {
+                    CaptureSource.Center, null -> centerCardWidth
+                    is CaptureSource.Collection -> capturedCardWidth
                 }
-                val visibleFlightCards = captured.cards.takeLast(4)
-                visibleFlightCards.forEachIndexed { index, card ->
-                    FlyingCard(
-                        card = card,
-                        faceUp = true,
-                        start = start + Offset(index * 3f, -index * 3f),
-                        end = destination + Offset(index * 3f, -index * 3f),
-                        startWidth = sourceWidth,
-                        targetWidth = collectionCardWidth(capture.capturer),
-                        progress = progress.value
-                    )
-                }
+                FlyingCard(
+                    card = latestCard,
+                    faceUp = true,
+                    start = start,
+                    end = destination,
+                    startWidth = sourceWidth,
+                    targetWidth = capturedCardWidth,
+                    progress = progress.value
+                )
             }
             val settle = progress.value
             if (settle < 1f) {
@@ -1407,12 +1266,6 @@ private fun BoxScope.CaptureAnimationLayer(
             }
         }
     }
-}
-
-private fun collectionCardWidth(seat: Seat): Dp = when (seat) {
-    Seat.SOUTH -> 49.dp
-    Seat.NORTH -> 50.dp
-    Seat.EAST, Seat.WEST -> 46.dp
 }
 
 private fun opponentHandCardWidth(seat: Seat): Dp =
@@ -1673,6 +1526,13 @@ private fun seatName(seat: Seat, rules: GharatRules): String = when (seat) {
     Seat.NORTH -> if (rules.teamMode) "هم‌تیمی" else "حریف روبه‌رو"
     Seat.EAST -> if (rules.teamMode) "حریف راست" else "حریف"
     Seat.WEST -> if (rules.teamMode) "حریف چپ" else "حریف"
+}
+
+private fun GharatState.latestCapturedCard(seat: Seat): Card? {
+    val latestCapture = captureHistory.lastOrNull { record ->
+        record is CaptureRecord && record.capture.capturer == seat
+    } as? CaptureRecord
+    return latestCapture?.capture?.collectedCards?.lastOrNull()
 }
 
 private fun Card.toUi(): CardUi = CardUi(
