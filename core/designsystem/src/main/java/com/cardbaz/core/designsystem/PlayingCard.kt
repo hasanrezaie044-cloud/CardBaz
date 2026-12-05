@@ -31,9 +31,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import kotlin.math.abs
 
@@ -103,52 +105,37 @@ private fun FaceUpCard(card: CardUi, cardWidth: Dp) {
         modifier = Modifier
             .fillMaxSize()
             .clip(RoundedCornerShape(cornerRadius))
-            .border(0.6.dp, Color(0x33000000), RoundedCornerShape(cornerRadius))
+            .background(
+                Brush.linearGradient(
+                    listOf(Color(0xFFFFFEFA), Color(0xFFF5F0E5), Color(0xFFECE5D6)),
+                    start = Offset(0f, 0f),
+                    end = Offset(0f, 100f)
+                )
+            )
+            .border(0.7.dp, Color(0x553A3023), RoundedCornerShape(cornerRadius))
     ) {
         if (isCourt) {
             Image(
-                painter = painterResource(courtArtRes(card.rank, card.suit)),
+                painter = painterResource(courtPortraitRes(card.rank, card.suit)),
                 contentDescription = null,
-                contentScale = ContentScale.FillBounds,
-                modifier = Modifier.fillMaxSize().padding(1.dp)
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = cardWidth * 0.13f, vertical = cardWidth * 0.12f)
             )
-            // The engraved source art supplies the reversible suit-specific figure;
-            // clean corner masks replace its rasterized symbols with exact rank/suit indices.
-            val maskWidth = (cardWidth * 0.23f).coerceAtLeast(11.dp)
-            val maskHeight = (cardWidth * 0.28f).coerceAtLeast(14.dp)
-            val margin = (cardWidth * 0.045f).coerceAtLeast(2.dp)
-            CourtIndexMask(card, color, Modifier.align(Alignment.TopStart).padding(start = margin, top = margin).size(maskWidth, maskHeight), compactIndex)
-            CourtIndexMask(null, color, Modifier.align(Alignment.TopEnd).padding(end = margin, top = margin).size(maskWidth, maskHeight), compactIndex)
-            CourtIndexMask(null, color, Modifier.align(Alignment.BottomStart).padding(start = margin, bottom = margin).size(maskWidth, maskHeight), compactIndex)
-            CourtIndexMask(card, color, Modifier.align(Alignment.BottomEnd).padding(end = margin, bottom = margin).size(maskWidth, maskHeight).graphicsLayer { rotationZ = 180f }, compactIndex)
+            Canvas(Modifier.fillMaxSize()) {
+                drawOval(
+                    color = Color(0x997E6238),
+                    topLeft = Offset(size.width * 0.17f, size.height * 0.12f),
+                    size = androidx.compose.ui.geometry.Size(size.width * 0.66f, size.height * 0.76f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.65.dp.toPx())
+                )
+            }
         } else {
             Box(
-                Modifier.fillMaxSize().background(
-                    Brush.linearGradient(
-                        listOf(Color(0xFFFFFFFF), Color(0xFFF4F0E6), Color(0xFFE9E4D6)),
-                        start = Offset(0f, 0f),
-                        end = Offset(0f, 100f)
-                    )
-                )
-            )
-            val cornerPadding = if (compactIndex) 3.dp else 5.dp
-            CornerIndex(
-                card,
-                color,
-                Modifier.align(Alignment.TopStart).padding(cornerPadding, if (compactIndex) 3.dp else 4.dp),
-                compact = compactIndex
-            )
-            CornerIndex(
-                card,
-                color,
-                Modifier.align(Alignment.BottomEnd).padding(cornerPadding, if (compactIndex) 3.dp else 4.dp).graphicsLayer { rotationZ = 180f },
-                compact = compactIndex
-            )
-            Box(
-                modifier = Modifier.fillMaxSize().padding(
-                    horizontal = cardWidth * 0.11f,
-                    vertical = cardWidth * 0.21f
-                )
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = cardWidth * 0.11f, vertical = cardWidth * 0.21f)
             ) {
                 when (card.rank) {
                     CardRank.ACE -> SuitSymbol(
@@ -160,37 +147,45 @@ private fun FaceUpCard(card: CardUi, cardWidth: Dp) {
                 }
             }
         }
+        // Rank and suit are inked directly on the continuous card stock. There are
+        // no opaque corner tabs, which keeps the court illustration and indices
+        // visually integrated at every card size and in every game area.
+        val cornerPadding = if (compactIndex) 3.dp else 5.dp
+        CornerIndex(
+            card,
+            color,
+            Modifier.align(Alignment.TopStart).padding(cornerPadding, if (compactIndex) 3.dp else 4.dp),
+            compact = compactIndex
+        )
+        CornerIndex(
+            card,
+            color,
+            Modifier.align(Alignment.BottomEnd)
+                .padding(cornerPadding, if (compactIndex) 3.dp else 4.dp)
+                .graphicsLayer { rotationZ = 180f },
+            compact = compactIndex
+        )
     }
 }
 
-@Composable
-private fun CourtIndexMask(card: CardUi?, color: Color, modifier: Modifier, compact: Boolean) {
-    Box(
-        modifier = modifier.background(CardBazColors.CardIvory),
-        contentAlignment = Alignment.TopCenter
-    ) {
-        if (card != null) CornerIndex(card, color, Modifier, compact)
-    }
-}
-
-private fun courtArtRes(rank: CardRank, suit: CardSuit): Int = when (rank) {
+private fun courtPortraitRes(rank: CardRank, suit: CardSuit): Int = when (rank) {
     CardRank.JACK -> when (suit) {
-        CardSuit.SPADES -> R.drawable.court_j_spades
-        CardSuit.HEARTS -> R.drawable.court_j_hearts
-        CardSuit.DIAMONDS -> R.drawable.court_j_diamonds
-        CardSuit.CLUBS -> R.drawable.court_j_clubs
+        CardSuit.SPADES -> R.drawable.court_portrait_j_spades
+        CardSuit.HEARTS -> R.drawable.court_portrait_j_hearts
+        CardSuit.DIAMONDS -> R.drawable.court_portrait_j_diamonds
+        CardSuit.CLUBS -> R.drawable.court_portrait_j_clubs
     }
     CardRank.QUEEN -> when (suit) {
-        CardSuit.SPADES -> R.drawable.court_q_spades
-        CardSuit.HEARTS -> R.drawable.court_q_hearts
-        CardSuit.DIAMONDS -> R.drawable.court_q_diamonds
-        CardSuit.CLUBS -> R.drawable.court_q_clubs
+        CardSuit.SPADES -> R.drawable.court_portrait_q_spades
+        CardSuit.HEARTS -> R.drawable.court_portrait_q_hearts
+        CardSuit.DIAMONDS -> R.drawable.court_portrait_q_diamonds
+        CardSuit.CLUBS -> R.drawable.court_portrait_q_clubs
     }
     CardRank.KING -> when (suit) {
-        CardSuit.SPADES -> R.drawable.court_k_spades
-        CardSuit.HEARTS -> R.drawable.court_k_hearts
-        CardSuit.DIAMONDS -> R.drawable.court_k_diamonds
-        CardSuit.CLUBS -> R.drawable.court_k_clubs
+        CardSuit.SPADES -> R.drawable.court_portrait_k_spades
+        CardSuit.HEARTS -> R.drawable.court_portrait_k_hearts
+        CardSuit.DIAMONDS -> R.drawable.court_portrait_k_diamonds
+        CardSuit.CLUBS -> R.drawable.court_portrait_k_clubs
     }
     else -> error("Not a court rank: $rank")
 }
@@ -315,13 +310,15 @@ private fun CornerIndex(card: CardUi, color: Color, modifier: Modifier, compact:
         Text(
             text = card.rank.label,
             color = color,
-            style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.titleSmall,
+            fontFamily = FontFamily.Serif,
+            fontSize = if (compact) 12.sp else 17.sp,
+            lineHeight = if (compact) 12.sp else 17.sp,
             fontWeight = FontWeight.Bold
         )
         SuitSymbol(
             suit = card.suit,
             color = color,
-            modifier = Modifier.size(if (compact) 7.dp else 9.dp)
+            modifier = Modifier.size(if (compact) 8.dp else 10.dp)
         )
     }
 }

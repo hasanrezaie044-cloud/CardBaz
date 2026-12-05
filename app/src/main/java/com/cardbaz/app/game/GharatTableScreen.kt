@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -66,6 +67,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -254,7 +257,6 @@ private fun GharatTable(
             val width = constraints.maxWidth.toFloat()
             val height = constraints.maxHeight.toFloat()
             val centerCardWidth = (maxWidth * 0.18f).coerceIn(60.dp, 78.dp)
-            val centerVerticalOffset = (maxHeight * 0.08f).coerceIn(48.dp, 72.dp)
             val mainHandCardWidth = ((maxWidth - 6.dp * (game.rules.handSize - 1)) / game.rules.handSize)
                 .coerceIn(54.dp, 84.dp)
             val stockOffset = centerCardWidth * 0.85f + 12.dp
@@ -267,20 +269,20 @@ private fun GharatTable(
             }
             val seatAtSlot = game.activeSeats.zip(slots).associate { (seat, slot) -> slot to seat }
             val collectionSlots = listOf(
-                Offset(0.5f, 0.62f),
-                Offset(0.86f, 0.46f),
-                Offset(0.5f, 0.33f),
-                Offset(0.14f, 0.46f)
+                Offset(0.70f, 0.66f),
+                Offset(0.83f, 0.50f),
+                Offset(0.50f, 0.40f),
+                Offset(0.17f, 0.50f)
             )
             val handSlots = listOf(
-                Offset(0.5f, 0.90f),
+                Offset(0.50f, 0.90f),
                 Offset(0.86f, 0.46f),
-                Offset(0.5f, 0.25f),
+                Offset(0.50f, 0.25f),
                 Offset(0.14f, 0.46f)
             )
             val resolvedAnchors = ResolvedAnchors(
-                center = Offset(0.5f * width, 0.60f * height),
-                stock = Offset(0.5f * width + with(density) { stockOffset.toPx() }, 0.60f * height),
+                center = Offset(0.5f * width, 0.57f * height),
+                stock = Offset(0.5f * width + with(density) { stockOffset.toPx() }, 0.57f * height),
                 collections = game.activeSeats.mapIndexed { index, seat ->
                     seat to collectionSlots[slots[index]].let { Offset(it.x * width, it.y * height) }
                 }.toMap(),
@@ -288,132 +290,100 @@ private fun GharatTable(
                     seat to handSlots[slots[index]].let { Offset(it.x * width, it.y * height) }
                 }.toMap()
             )
-
-            GharatTopBar(
-                game = game,
-                onBack = onExit,
-                modifier = Modifier.align(Alignment.TopCenter)
-            )
+            val sidePanelWidth = (maxWidth * 0.28f).coerceIn(92.dp, 116.dp)
+            val farPanelWidth = (maxWidth * 0.82f).coerceIn(230.dp, 320.dp)
+            val ownPanelWidth = (maxWidth * 0.64f).coerceIn(210.dp, 300.dp)
 
             Column(Modifier.fillMaxSize()) {
-                Spacer(Modifier.height(84.dp))
-                Box(Modifier.weight(1f).fillMaxWidth()) {
+                GharatTopBar(
+                    game = game,
+                    scoreSeat = localSeat,
+                    onBack = onExit,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val waiting = ui.aiThinking ||
                         (game.phase == Phase.PLAYER_TURN && game.turn !in humanSeats)
-                    Column(Modifier.fillMaxSize()) {
-                        Box(
-                            Modifier.weight(0.42f).fillMaxWidth(),
-                            contentAlignment = Alignment.TopCenter
-                        ) {
-                            if (waiting) {
-                                TrendyHourglass(
-                                    active = true,
-                                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 2.dp)
-                                )
-                            }
-                            seatAtSlot[2]?.let { seat ->
-                                OpponentPanel(
-                                    game = game,
-                                    seat = seat,
-                                    name = label(seat),
-                                    reduceMotion = reduceMotion,
-                                    modifier = Modifier.padding(top = 28.dp),
-                                    panelWidth = 218.dp,
-                                    maxShown = 4,
-                                    fanCardWidth = 30.dp,
-                                    handCount = game.hands[seat].orEmpty().size,
-                                    stealable = stealableSeat(seat),
-                                    armed = armedSeat(seat),
-                                    onSteal = { onStealClick(seat) }
-                                )
-                            }
-                        }
-                        Box(Modifier.weight(0.38f).fillMaxWidth()) {
-                            CenterTable(
-                                game = game,
-                                reduceMotion = reduceMotion,
-                                modifier = Modifier.align(Alignment.Center).offset(y = centerVerticalOffset)
-                            )
-                            seatAtSlot[1]?.let { seat ->
-                                OpponentPanel(
-                                    game = game,
-                                    seat = seat,
-                                    name = label(seat),
-                                    reduceMotion = reduceMotion,
-                                    modifier = Modifier.align(Alignment.CenterStart).padding(start = 2.dp),
-                                    panelWidth = 100.dp,
-                                    maxShown = 3,
-                                    fanCardWidth = 24.dp,
-                                    handCount = game.hands[seat].orEmpty().size,
-                                    stealable = stealableSeat(seat),
-                                    armed = armedSeat(seat),
-                                    onSteal = { onStealClick(seat) }
-                                )
-                            }
-                            seatAtSlot[3]?.let { seat ->
-                                OpponentPanel(
-                                    game = game,
-                                    seat = seat,
-                                    name = label(seat),
-                                    reduceMotion = reduceMotion,
-                                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 2.dp),
-                                    panelWidth = 100.dp,
-                                    maxShown = 3,
-                                    fanCardWidth = 24.dp,
-                                    handCount = game.hands[seat].orEmpty().size,
-                                    stealable = stealableSeat(seat),
-                                    armed = armedSeat(seat),
-                                    onSteal = { onStealClick(seat) }
-                                )
-                            }
-                        }
-                        Box(
-                            Modifier.weight(0.20f).fillMaxWidth(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CaptureSpread(
-                                cards = game.collections[localSeat]?.cards.orEmpty(),
-                                cardWidth = collectionCardWidth(localSeat),
-                                highlighted = game.turn == localSeat,
-                                protectedTop = game.collections[localSeat]?.isTopGroupProtected == true,
-                                stealable = false,
-                                armed = false,
-                                animateLock = !reduceMotion,
-                                onClick = null,
-                                modifier = Modifier.fillMaxWidth(0.94f),
-                                title = if (localSeat in humanSeats) {
-                                    "دستهٔ من (کارت‌های غارت‌شده)"
-                                } else {
-                                    "دستهٔ ${label(localSeat)}"
-                                }
-                            )
-                        }
+                    if (waiting) {
+                        TrendyHourglass(
+                            active = true,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 10.dp)
+                        )
                     }
+                    seatAtSlot[2]?.let { seat ->
+                        OpponentPanel(
+                            game = game,
+                            seat = seat,
+                            name = label(seat),
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .offset(y = maxHeight * 0.36f)
+                                .width(farPanelWidth),
+                            cardWidth = 50.dp,
+                            stealable = stealableSeat(seat),
+                            armed = armedSeat(seat),
+                            onSteal = { onStealClick(seat) }
+                        )
+                    }
+                    seatAtSlot[3]?.let { seat ->
+                        OpponentPanel(
+                            game = game,
+                            seat = seat,
+                            name = label(seat),
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .offset(y = maxHeight * 0.03f)
+                                .width(sidePanelWidth)
+                                .padding(start = 3.dp),
+                            cardWidth = (sidePanelWidth * 0.48f).coerceIn(42.dp, 48.dp),
+                            stealable = stealableSeat(seat),
+                            armed = armedSeat(seat),
+                            onSteal = { onStealClick(seat) }
+                        )
+                    }
+                    seatAtSlot[1]?.let { seat ->
+                        OpponentPanel(
+                            game = game,
+                            seat = seat,
+                            name = label(seat),
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .offset(y = maxHeight * 0.03f)
+                                .width(sidePanelWidth)
+                                .padding(end = 3.dp),
+                            cardWidth = (sidePanelWidth * 0.48f).coerceIn(42.dp, 48.dp),
+                            stealable = stealableSeat(seat),
+                            armed = armedSeat(seat),
+                            onSteal = { onStealClick(seat) }
+                        )
+                    }
+                    CenterTable(
+                        game = game,
+                        reduceMotion = reduceMotion,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .offset(y = maxHeight * 0.25f)
+                            .fillMaxWidth(0.42f)
+                    )
+                    CapturedCardsField(
+                        cards = game.collections[localSeat]?.cards.orEmpty(),
+                        title = if (localSeat in humanSeats) "دستهٔ من" else "دستهٔ ${label(localSeat)}",
+                        cardWidth = 49.dp,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .width(ownPanelWidth)
+                            .padding(end = 3.dp, bottom = 2.dp),
+                        prominent = true,
+                        highlighted = game.turn == localSeat,
+                        protectedTop = game.collections[localSeat]?.isTopGroupProtected == true
+                    )
                 }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 8.dp),
+                        .padding(bottom = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Surface(
-                        modifier = Modifier.padding(bottom = 6.dp),
-                        shape = RoundedCornerShape(50),
-                        color = CardBazColors.Obsidian.copy(alpha = 0.74f),
-                        border = BorderStroke(1.dp, CardBazColors.Gold500.copy(alpha = 0.75f))
-                    ) {
-                        Text(
-                            text = if (viewer != null) {
-                                "امتیاز این دور: ${(game.roundPoints[viewer] ?: 0).fa()}  •  مجموع: ${(game.matchPoints[viewer] ?: 0).fa()}"
-                            } else {
-                                "نوبت ${label(turnSeat)}"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = CardBazColors.Gold300,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
-                    }
                     val sameRank = selection.isNotEmpty() && selection.distinctBy { it.rank }.size == 1
                     val rankInHand = if (sameRank) {
                         handCards.count { it.rank == selection.first().rank }
@@ -438,7 +408,7 @@ private fun GharatTable(
                             }
                         }
                     )
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(3.dp))
                     if (sameRank && rankInHand > 1) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -465,27 +435,30 @@ private fun GharatTable(
                                 )
                             }
                         }
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(3.dp))
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconActionButton(
                             enabled = canAct && selection.size == 1,
                             onClick = { onPlay(selection.first()) },
-                            description = "بازی به وسط یا غارت"
+                            description = "بازی کارت به وسط یا غارت",
+                            label = "وسط / غارت"
                         ) { PlayCenterIcon(canAct && selection.size == 1) }
                         IconActionButton(
                             enabled = canAct && groupOk,
                             onClick = { onPlayGroup(selection) },
-                            description = "نشستن در دستهٔ من"
+                            description = "نشاندن کارت‌ها در دستهٔ من",
+                            label = "نشستن"
                         ) { HandPileIcon(canAct && groupOk) }
                         IconActionButton(
                             enabled = canAct && game.extraTurn,
                             onClick = onPassTurn,
-                            description = "رد نوبت"
+                            description = "رد نوبت",
+                            label = "رد نوبت"
                         ) {
                             TrendyHourglass(
                                 active = canAct && game.extraTurn,
@@ -497,13 +470,13 @@ private fun GharatTable(
                     Text(
                         text = when {
                             selection.size >= 2 && !sameRank -> "فقط کارت‌های هم‌رتبه با هم قابل بازی‌اند"
-                            game.activeSeats.any { stealableSeat(it) } ->
-                                "دستهٔ طلایی حریف قابل غارت است: ضربهٔ اول = انتخاب کارت هم‌رتبه، ضربهٔ دوم = غارت"
-                            else -> "آیکن اول: وسط یا غارت • آیکن دوم: دست من • ساعت شنی: رد نوبت"
+                            game.activeSeats.any { stealableSeat(it) } -> "برای غارت، دستهٔ حریف و سپس کارت هم‌رتبه را بزنید"
+                            else -> "کارت را انتخاب کنید و یکی از حرکت‌ها را بزنید"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = CardBazColors.TextSecondary,
-                        modifier = Modifier.padding(top = 4.dp)
+                        maxLines = 1,
+                        modifier = Modifier.padding(top = 2.dp)
                     )
                 }
             }
@@ -700,32 +673,47 @@ private fun IconActionButton(
     enabled: Boolean,
     onClick: () -> Unit,
     description: String,
+    label: String,
     icon: @Composable () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.88f else 1f,
-        animationSpec = tween(130),
-        label = "press"
+        targetValue = if (pressed) 0.93f else 1f,
+        animationSpec = tween(150, easing = FastOutSlowInEasing),
+        label = "premium-action-press"
     )
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        interactionSource = interactionSource,
-        modifier = Modifier
-            .size(58.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale },
-        shape = RoundedCornerShape(18.dp),
-        color = if (enabled) CardBazColors.Emerald700 else CardBazColors.SurfaceGlass,
-        border = BorderStroke(
-            width = if (enabled) 1.5.dp else 1.dp,
-            color = if (enabled) CardBazColors.Gold500 else CardBazColors.Gold900
-        )
+    Column(
+        modifier = Modifier.width(92.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            icon()
+        Surface(
+            onClick = onClick,
+            enabled = enabled,
+            interactionSource = interactionSource,
+            modifier = Modifier
+                .size(48.dp)
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .semantics { contentDescription = description },
+            shape = RoundedCornerShape(15.dp),
+            color = if (enabled) CardBazColors.Emerald700 else CardBazColors.SurfaceGlass,
+            border = BorderStroke(
+                width = if (enabled) 1.3.dp else 0.8.dp,
+                color = if (enabled) CardBazColors.Gold500 else CardBazColors.Gold900
+            ),
+            shadowElevation = if (enabled) 7.dp else 1.dp
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                icon()
+            }
         }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (enabled) CardBazColors.Gold300 else CardBazColors.TextSecondary,
+            maxLines = 1,
+            modifier = Modifier.padding(top = 2.dp)
+        )
     }
 }
 
@@ -838,33 +826,86 @@ private fun CountChip(text: String, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun GharatTopBar(
     game: GharatState,
+    scoreSeat: Seat,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, "بازگشت", tint = CardBazColors.Gold300)
+    val scoreSeats = if (game.rules.teamMode) {
+        game.activeSeats.filter { game.rules.teamOf(it) == game.rules.teamOf(scoreSeat) }
+    } else {
+        listOf(scoreSeat)
+    }
+    val roundScore = if (game.phase == Phase.ROUND_OVER || game.phase == Phase.MATCH_OVER) {
+        scoreSeats.sumOf { game.roundPoints[it] ?: 0 }
+    } else {
+        scoreSeats.sumOf { seat ->
+            game.collections[seat]?.cards.orEmpty().sumOf { card -> game.rules.cardPoints.getValue(card.rank) }
         }
-        Column(Modifier.weight(1f)) {
-            Text("غارت", style = MaterialTheme.typography.titleLarge, color = CardBazColors.Gold300)
-            Text(
-                "دور ${game.round.fa()} • هدف ${game.rules.targetScore.fa()}",
-                style = MaterialTheme.typography.bodySmall,
-                color = CardBazColors.TextSecondary
-            )
-            if (game.round == 1 && game.firstHandJackAvailable) {
+    }
+    Surface(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = CardBazColors.Obsidian.copy(alpha = 0.88f),
+        border = BorderStroke(1.dp, CardBazColors.Gold500.copy(alpha = 0.82f)),
+        shadowElevation = 8.dp
+    ) {
+        Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "بازگشت", tint = CardBazColors.Gold300)
+                }
                 Text(
-                    "دست اول: سرباز همهٔ وسط را جمع می‌کند",
-                    style = MaterialTheme.typography.labelSmall,
+                    "غارت",
+                    style = MaterialTheme.typography.titleMedium,
                     color = CardBazColors.Gold300,
-                    maxLines = 1
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
                 )
+                if (game.round == 1 && game.firstHandJackAvailable) {
+                    Surface(
+                        modifier = Modifier.padding(start = 8.dp),
+                        shape = RoundedCornerShape(50),
+                        color = CardBazColors.Gold500.copy(alpha = 0.16f),
+                        border = BorderStroke(0.8.dp, CardBazColors.Gold500.copy(alpha = 0.65f))
+                    ) {
+                        Text(
+                            "سرباز ویژه",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CardBazColors.Gold300,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                StatusPill("ذخیره ${game.stockCount.fa()}", color = CardBazColors.Emerald300)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                ScoreMetric("دور", game.round.fa(), Modifier.weight(1f))
+                ScoreMetric("هدف", game.rules.targetScore.fa(), Modifier.weight(1f))
+                ScoreMetric("امتیاز دور", roundScore.fa(), Modifier.weight(1.15f))
             }
         }
-        StatusPill("دسته: ${game.stockCount.fa()}", color = CardBazColors.Emerald300)
+    }
+}
+
+@Composable
+private fun ScoreMetric(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(10.dp),
+        color = CardBazColors.Emerald900.copy(alpha = 0.66f),
+        border = BorderStroke(0.7.dp, CardBazColors.Gold900.copy(alpha = 0.8f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = CardBazColors.TextSecondary)
+            Text("  $value", style = MaterialTheme.typography.labelMedium, color = CardBazColors.Gold300)
+        }
     }
 }
 
@@ -926,65 +967,148 @@ private fun OpponentPanel(
     game: GharatState,
     seat: Seat,
     name: String,
-    reduceMotion: Boolean,
     modifier: Modifier = Modifier,
-    panelWidth: Dp = 118.dp,
-    maxShown: Int = 4,
-    fanCardWidth: Dp = 28.dp,
-    handCount: Int = 0,
+    cardWidth: Dp,
     stealable: Boolean = false,
     armed: Boolean = false,
     onSteal: (() -> Unit)? = null
 ) {
-    Column(
-        modifier = modifier.width(panelWidth),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            color = CardBazColors.Obsidian.copy(alpha = 0.72f),
-            border = BorderStroke(
-                if (game.turn == seat) 1.5.dp else 0.8.dp,
-                if (game.turn == seat) CardBazColors.Gold300 else CardBazColors.Gold900.copy(alpha = 0.82f)
-            )
-        ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+    CapturedCardsField(
+        cards = game.collections[seat]?.cards.orEmpty(),
+        title = name,
+        cardWidth = cardWidth,
+        modifier = modifier,
+        highlighted = game.turn == seat,
+        stealable = stealable,
+        armed = armed,
+        protectedTop = game.collections[seat]?.isTopGroupProtected == true,
+        onClick = if (stealable) onSteal else null
+    )
+}
+
+/** Shows every public captured card as a face-up card from the shared renderer. */
+@Composable
+private fun CapturedCardsField(
+    cards: List<Card>,
+    title: String,
+    cardWidth: Dp,
+    modifier: Modifier = Modifier,
+    prominent: Boolean = false,
+    highlighted: Boolean = false,
+    stealable: Boolean = false,
+    armed: Boolean = false,
+    protectedTop: Boolean = false,
+    onClick: (() -> Unit)? = null
+) {
+    val cardHeight = cardWidth * 1.45f
+    val scrollState = rememberScrollState()
+    LaunchedEffect(cards.lastOrNull()) { scrollState.animateScrollTo(0) }
+    val headerColor = if (stealable || armed) CardBazColors.Gold300 else CardBazColors.TextPrimary
+    val content: @Composable () -> Unit = {
+        Column(Modifier.padding(if (prominent) 8.dp else 5.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = name,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = CardBazColors.TextPrimary,
-                    maxLines = 1
+                    text = title,
+                    style = if (prominent) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall,
+                    color = headerColor,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f)
                 )
-                Text(
-                    text = "${game.matchPoints[seat]?.fa() ?: "۰"} امتیاز",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = CardBazColors.Gold300,
-                    maxLines = 1
-                )
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = CardBazColors.Obsidian,
+                    border = BorderStroke(0.8.dp, CardBazColors.Gold500.copy(alpha = 0.8f))
+                ) {
+                    Text(
+                        text = cards.size.fa(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CardBazColors.Gold300,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                    )
+                }
+            }
+            if (cards.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(cardHeight + 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "هنوز کارتی جمع نشده",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CardBazColors.TextSecondary,
+                        maxLines = 1
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(cardHeight + 8.dp)
+                        .horizontalScroll(scrollState),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    cards.asReversed().forEachIndexed { index, card ->
+                        val isTop = index == 0
+                        Box {
+                            PlayingCard(
+                                card = card.toUi(),
+                                width = cardWidth,
+                                height = cardHeight,
+                                selected = (armed && isTop) || (highlighted && isTop && !prominent),
+                                onClick = if (stealable) ({ onClick?.invoke() }) else null
+                            )
+                            if (protectedTop && isTop) {
+                                Surface(
+                                    modifier = Modifier.align(Alignment.TopStart).offset(x = (-3).dp, y = (-3).dp),
+                                    shape = RoundedCornerShape(50),
+                                    color = CardBazColors.Gold500,
+                                    border = BorderStroke(1.dp, CardBazColors.Gold300)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Lock,
+                                        contentDescription = "گروه چهارتایی قفل شده",
+                                        tint = CardBazColors.Obsidian,
+                                        modifier = Modifier.padding(2.dp).size(10.dp)
+                                    )
+                                }
+                            }
+                            if (stealable && isTop) {
+                                Box(
+                                    Modifier.align(Alignment.BottomCenter)
+                                        .fillMaxWidth(0.9f)
+                                        .height(2.dp)
+                                        .background(if (armed) CardBazColors.Gold300 else CardBazColors.Gold500)
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
-        Spacer(Modifier.height(4.dp))
-        HiddenHandFan(
-            cardCount = handCount,
-            maxShown = maxShown,
-            cardWidth = fanCardWidth
-        )
-        Spacer(Modifier.height(4.dp))
-        CaptureSpread(
-            cards = game.collections[seat]?.cards.orEmpty(),
-            cardWidth = if (panelWidth > 150.dp) 40.dp else 36.dp,
-            highlighted = game.turn == seat,
-            protectedTop = game.collections[seat]?.isTopGroupProtected == true,
-            stealable = stealable,
-            armed = armed,
-            animateLock = !reduceMotion,
-            onClick = onSteal,
-            modifier = Modifier.width(panelWidth)
-        )
+    }
+    if (prominent) {
+        Surface(
+            modifier = modifier,
+            shape = RoundedCornerShape(16.dp),
+            color = CardBazColors.Obsidian.copy(alpha = 0.84f),
+            border = BorderStroke(1.2.dp, CardBazColors.Gold500.copy(alpha = 0.88f)),
+            shadowElevation = 7.dp
+        ) { content() }
+    } else {
+        Surface(
+            modifier = modifier,
+            shape = RoundedCornerShape(14.dp),
+            color = CardBazColors.Obsidian.copy(alpha = 0.70f),
+            border = BorderStroke(
+                if (armed) 1.5.dp else 0.8.dp,
+                if (stealable || armed) CardBazColors.Gold300 else CardBazColors.Gold900.copy(alpha = 0.72f)
+            ),
+            shadowElevation = 4.dp
+        ) { content() }
     }
 }
 
@@ -1147,135 +1271,6 @@ private fun CollectionPile(
 }
 
 @Composable
-private fun CaptureSpread(
-    cards: List<Card>,
-    cardWidth: Dp,
-    highlighted: Boolean,
-    protectedTop: Boolean,
-    stealable: Boolean,
-    armed: Boolean,
-    animateLock: Boolean,
-    onClick: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-    title: String = ""
-) {
-    val cardHeight = cardWidth * 1.45f
-    val pulse = if ((stealable || protectedTop) && animateLock) {
-        val transition = rememberInfiniteTransition(label = "pile-pulse")
-        transition.animateFloat(
-            initialValue = 0.35f,
-            targetValue = 0.95f,
-            animationSpec = infiniteRepeatable(tween(1000), RepeatMode.Reverse),
-            label = "pulse"
-        ).value
-    } else 0.7f
-
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        if (title.isNotEmpty()) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelSmall,
-                color = CardBazColors.TextSecondary,
-                modifier = Modifier.padding(bottom = 3.dp)
-            )
-        }
-        Box(
-            modifier = Modifier
-                .width(cardWidth + 18.dp)
-                .height(cardHeight + 13.dp)
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-            contentAlignment = Alignment.Center
-        ) {
-            if (cards.isEmpty()) {
-                Surface(
-                    modifier = Modifier.size(cardWidth, cardHeight),
-                    shape = RoundedCornerShape(cardWidth * 0.11f),
-                    color = CardBazColors.Obsidian.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, CardBazColors.Gold900.copy(alpha = 0.42f))
-                ) {}
-            } else {
-                // Only the last captured card is public. Everything underneath is
-                // represented by aligned card backs, independent of pile size.
-                repeat(minOf((cards.size - 1).coerceAtLeast(0), 3)) { index ->
-                    PlayingCard(
-                        card = CardUi(CardRank.ACE, CardSuit.SPADES, "capture-back-$index"),
-                        faceUp = false,
-                        width = cardWidth,
-                        height = cardHeight,
-                        modifier = Modifier
-                            .offset(x = (index * 2).dp, y = (-index * 2).dp)
-                            .zIndex(index.toFloat())
-                    )
-                }
-                PlayingCard(
-                    card = cards.last().toUi(),
-                    width = cardWidth,
-                    height = cardHeight,
-                    selected = highlighted,
-                    modifier = Modifier.zIndex(4f)
-                )
-                if (protectedTop || stealable) {
-                    Box(
-                        Modifier
-                            .size(cardWidth + 6.dp, cardHeight + 6.dp)
-                            .border(
-                                width = if (armed) 2.2.dp else 1.5.dp,
-                                color = if (armed) CardBazColors.Gold300 else CardBazColors.Gold500.copy(alpha = pulse),
-                                shape = RoundedCornerShape(cardWidth * 0.14f)
-                            )
-                            .zIndex(5f)
-                    )
-                }
-            }
-            if (protectedTop) {
-                Surface(
-                    modifier = Modifier.align(Alignment.TopStart).offset(x = (-1).dp, y = (-2).dp).zIndex(7f),
-                    shape = RoundedCornerShape(50),
-                    color = CardBazColors.Gold500,
-                    border = BorderStroke(1.dp, CardBazColors.Gold300)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Lock,
-                        contentDescription = "گروه چهارتایی قفل شده",
-                        tint = CardBazColors.Obsidian,
-                        modifier = Modifier.padding(3.dp).size(10.dp)
-                    )
-                }
-            } else if (stealable) {
-                Surface(
-                    modifier = Modifier.align(Alignment.TopStart).offset(x = (-5).dp, y = (-3).dp).zIndex(7f),
-                    shape = RoundedCornerShape(50),
-                    color = if (armed) CardBazColors.Gold500 else CardBazColors.Obsidian,
-                    border = BorderStroke(1.dp, CardBazColors.Gold500)
-                ) {
-                    Text(
-                        text = if (armed) "غارت!" else "قابل غارت",
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = CardBazColors.Gold300
-                    )
-                }
-            }
-            if (cards.isNotEmpty()) {
-                Surface(
-                    modifier = Modifier.align(Alignment.TopEnd).offset(x = 1.dp, y = (-3).dp).zIndex(8f),
-                    shape = RoundedCornerShape(50),
-                    color = CardBazColors.Obsidian,
-                    border = BorderStroke(1.dp, CardBazColors.Gold500)
-                ) {
-                    Text(
-                        text = cards.size.fa(),
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = CardBazColors.Gold300
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun HumanHand(
     cards: List<Card>,
     handSize: Int,
@@ -1388,10 +1383,9 @@ private fun BoxScope.CaptureAnimationLayer(
                 }
                 val visibleFlightCards = captured.cards.takeLast(4)
                 visibleFlightCards.forEachIndexed { index, card ->
-                    val isLatestVisibleCard = index == visibleFlightCards.lastIndex
                     FlyingCard(
                         card = card,
-                        faceUp = isLatestVisibleCard,
+                        faceUp = true,
                         start = start + Offset(index * 3f, -index * 3f),
                         end = destination + Offset(index * 3f, -index * 3f),
                         startWidth = sourceWidth,
@@ -1416,9 +1410,9 @@ private fun BoxScope.CaptureAnimationLayer(
 }
 
 private fun collectionCardWidth(seat: Seat): Dp = when (seat) {
-    Seat.SOUTH -> 46.dp
-    Seat.NORTH -> 40.dp
-    Seat.EAST, Seat.WEST -> 36.dp
+    Seat.SOUTH -> 49.dp
+    Seat.NORTH -> 50.dp
+    Seat.EAST, Seat.WEST -> 46.dp
 }
 
 private fun opponentHandCardWidth(seat: Seat): Dp =
